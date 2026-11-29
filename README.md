@@ -40,12 +40,15 @@ from the folder you want to use.
 To use the local copy:
 
 1. Turn on the Windows Mobile Hotspot (Settings > Network & internet >
-   Mobile hotspot): name `ESP32_HOTSPOT`, the same password as
-   `SECRET_WIFI_PASSWORD` in `Secrets.h`, band 2.4 GHz. The PC is then
-   `192.168.137.1` on that network.
+   Mobile hotspot): name exactly as `WIFI_SSID` in the sketches, password
+   exactly as `SECRET_WIFI_PASSWORD` in `Secrets.h`, band 2.4 GHz. The PC is
+   then `192.168.137.1` on that network. The code ships with `ESP32_HOTSPOT`;
+   before uploading, change `WIFI_SSID` and `SECRET_WIFI_PASSWORD` to your own
+   hotspot (for example `ENTRIVO_HOTSPOT`).
 2. Start MySQL (the `MySQL80` service).
 3. Run `start-system.ps1` in the local folder.
-4. Upload both sketches from the local folder to the ESP32s.
+4. Upload both sketches from the local folder to the ESP32s on port `COM3`
+   (Arduino IDE: Tools > Port > COM3).
 
 The PC must stay on while the local copy is in use.
 
