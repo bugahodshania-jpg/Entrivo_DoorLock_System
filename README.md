@@ -16,6 +16,49 @@ door is managed from a web portal.
 Turn-over documents (user manual and installation, deployment and wiring guide)
 are in `Manuscript/Turnover Files/`.
 
+## Online (Railway + Vercel) and Local versions
+
+This folder is the **online** version: the portal is on Vercel, the backend
+and MySQL are on Railway, and both ESP32s use the Railway address.
+
+A **local** copy, `C:\system\Entrivo_DoorLock_System_Local`, runs everything
+on one PC for when Railway or Vercel cannot be used. Its README has the full
+steps.
+
+| Part | Online (this folder) | Local copy |
+| --- | --- | --- |
+| Web portal | Vercel `https://entrivodoorlocksystem.vercel.app` | This PC: `http://127.0.0.1:5173` |
+| Backend API | Railway `https://entrivo-backend-production.up.railway.app` | This PC: `http://127.0.0.1:8000` |
+| Database | Railway MySQL | Local MySQL `entrivo_database_system` |
+| ESP32 `SERVER_URL` | Railway address | `http://192.168.137.1:8000` |
+
+The only code difference is `SERVER_URL` in
+`esp32/Door_Controller_Enrollment/Config.h` and
+`esp32/Rfid_Scanner/Rfid_Scanner.ino`. To switch, upload the two sketches
+from the folder you want to use.
+
+To use the local copy:
+
+1. Turn on the Windows Mobile Hotspot (Settings > Network & internet >
+   Mobile hotspot): name `ESP32_HOTSPOT`, the same password as
+   `SECRET_WIFI_PASSWORD` in `Secrets.h`, band 2.4 GHz. The PC is then
+   `192.168.137.1` on that network.
+2. Start MySQL (the `MySQL80` service).
+3. Run `start-system.ps1` in the local folder.
+4. Upload both sketches from the local folder to the ESP32s.
+
+The PC must stay on while the local copy is in use.
+
+Database backups, made on 2026-11-29 (never commit these; they hold user data):
+
+- `database/RAILWAY_ENTRIVO_backup_2026-11-29.sql`: the Railway database,
+  also imported into the local MySQL.
+- `database/LOCAL_ENTRIVO_backup_2026-11-29.sql`: the local MySQL before that
+  import.
+
+The local copy has no git history. Make changes and push from this folder
+only.
+
 ## Current status of the door lock
 
 The door ESP32 runs **`esp32/Door_Controller_Enrollment`**. It is the only door
