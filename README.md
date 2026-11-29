@@ -11,7 +11,7 @@ door is managed from a web portal.
 | Backend API (PHP 8) | `backend/` | Railway: `https://entrivo-backend-production.up.railway.app` |
 | Database (MySQL) | `database/`, `backend/migrations/` | MySQL server used by the backend |
 | Door controller firmware | `esp32/Door_Controller_Enrollment/` | ESP32 at the door |
-| RFID registration scanner | `esp32/Rfid_Scanner/` | Separate ESP32 with a touch display |
+| RFID registration scanner | `esp32/Rfid_Scanner/` | Separate ESP32 with a display |
 
 Turn-over documents (user manual and installation, deployment and wiring guide)
 are in `Manuscript/Turnover Files/`.
