@@ -122,7 +122,7 @@ namespace {
 
     bool postState(bool unlocked, bool touchArmed) {
         if (WiFi.status() != WL_CONNECTED || String(DOOR_DEVICE_TOKEN).length() == 0) return false;
-        DynamicJsonDocument payload(512);
+        DynamicJsonDocument payload(1024);
         payload["device_id"] = ENROLLMENT_DEVICE_ID;
         payload["door_state"] = unlocked ? "unlocked" : "locked";
         payload["boot_id"] = bootId;
@@ -131,6 +131,14 @@ namespace {
         payload["wifi_rssi"] = WiFi.RSSI();
         // The portal emergency card this door has saved ("" = none).
         payload["emergency_card_uid"] = portalCardUid;
+        // The built-in cards (Secrets.h), so the backend forgets removed ones.
+        JsonArray builtIn = payload.createNestedArray("built_in_cards");
+        for (const BuiltInCard &card : BUILT_IN_CARDS) {
+            if (strlen(card.uid) != 10) continue;
+            JsonObject item = builtIn.createNestedObject();
+            item["uid"] = card.uid;
+            item["name"] = card.name;
+        }
         // Which offline schedule copy is saved, for the portal's Door control.
         payload["cache_version"] = accessCacheSavedVersion();
         payload["cache_valid_until"] = accessCacheValidUntil();

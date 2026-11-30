@@ -156,6 +156,11 @@ final class DoorStatusService
         $cacheVersion = filter_var($input['cache_version'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 4294967295]]);
         $cacheUntil = filter_var($input['cache_valid_until'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 4294967295]]);
         $storeCache = $cacheVersion !== false && DoorStatusSchema::ensureCacheColumns($this->pdo);
+        // The built-in emergency cards (Secrets.h). Optional: older firmware does not send them.
+        if ($deviceId !== null && array_key_exists('built_in_cards', $input)) {
+            require_once __DIR__ . '/EmergencyCards.php';
+            EmergencyCards::syncDevice($this->pdo, $deviceId, $input['built_in_cards']);
+        }
         $this->pdo->beginTransaction();
         try {
             // Sensor read requests lock the same device row, serializing their guard

@@ -130,14 +130,17 @@ verification.
 
 Every new credential decision requires a reachable backend and an active,
 approved account with completed setup. RFID cards must be uniquely registered,
-active, and linked to that account. The one offline exception is the emergency
-card `SECRET_OFFLINE_ACCESS_CARD_UID` in `Secrets.h`: only when the backend cannot be
-reached (no answer at all, not a refusal), it is accepted locally. Its offline
+active, and linked to that account. The one offline exception is the built-in
+emergency cards in `Secrets.h` (`SECRET_OFFLINE_ACCESS_CARDS`, up to 8, each
+`{"UID", "Name"}`; all open the door for entry and exit): only when the backend
+cannot be reached (no answer at all, not a refusal), they are accepted locally.
+The controller sends this list with each status report, so a card removed from
+`Secrets.h` stops working online as well once the new firmware is uploaded. Its offline
 entries, like offline exits, are saved on the controller (NVS, up to 50) and
 added to the access log as IN when the backend is reachable again.
 
 The exit reader lets any card out, online or offline, and logs it by UID. An
-emergency card (the `Secrets.h` card, or any UID in the backend's
+emergency card (a `Secrets.h` card, or any UID in the backend's
 `DOOR_EMERGENCY_RFID_UIDS`, which the backend flags as `emergency_card`) only
 opens the door at the exit reader and, like any exit card, arms touch-only
 locking: touching the sensor locks the door, with no fingerprint step. The exit

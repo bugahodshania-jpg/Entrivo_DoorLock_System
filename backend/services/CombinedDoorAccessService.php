@@ -77,7 +77,7 @@ final class CombinedDoorAccessService
         $uid = $decision['rfid_uid'] ?? null;
         if (!is_string($uid) || $uid === '' || !empty($decision['emergency_card'])) return;
         require_once __DIR__ . '/RfidScanService.php';
-        RfidScanService::recordDoorTap($this->pdo, $uid, (string) ($input['direction'] ?? 'entry'));
+        RfidScanService::recordDoorTap($this->pdo, $uid, ($input['direction'] ?? null) === 'exit' ? 'exit' : 'entry');
     }
 
     private function authorizeRfid(array $input, bool $hasRole, DateTimeImmutable $now): array

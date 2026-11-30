@@ -9,9 +9,11 @@
 // Must equal DOOR_DEVICE_TOKEN in the backend environment.
 #define SECRET_DOOR_DEVICE_TOKEN "set-the-same-value-as-backend-DOOR_DEVICE_TOKEN"
 
-// Emergency card used only when the backend is unreachable (10 hex digits). "" disables it.
-#define SECRET_OFFLINE_ACCESS_CARD_UID ""
-// Name shown for that card on the Serial Monitor, e.g. "Dean's Office Card".
-#define SECRET_OFFLINE_ACCESS_CARD_NAME "Emergency card"
+// Built-in emergency cards: open the door (entry and exit), online and offline.
+// Each is {"10 hex digit UID", "Name shown in the logs"}; up to 8. Leave the
+// braces empty of cards ({ {"", "Emergency card"} }) to have none.
+#define SECRET_OFFLINE_ACCESS_CARDS { \
+    {"0A1B2C3D4E", "Master Card"}, \
+}
 
 #endif

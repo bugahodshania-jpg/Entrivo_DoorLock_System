@@ -62,6 +62,37 @@ final class EmergencyCards
         }
     }
 
+    /**
+     * The controller's full list of built-in cards (sent with each status
+     * report): saved with their names, and cards this door no longer has are
+     * forgotten, so a card removed from Secrets.h stops working online too.
+     * Ignored unless it is a list of {uid, name}. Call outside a transaction.
+     */
+    public static function syncDevice(PDO $pdo, int $deviceId, mixed $cards): void
+    {
+        if (!is_array($cards) || !array_is_list($cards) || count($cards) > 8) return;
+        $keep = [];
+        foreach ($cards as $card) {
+            if (!is_array($card)) return;
+            $uid = is_string($card['uid'] ?? null) ? strtoupper(trim($card['uid'])) : '';
+            if (preg_match('/^[A-F0-9]{10}$/D', $uid) !== 1) return;
+            $keep[$uid] = $card['name'] ?? null;
+        }
+        try {
+            foreach ($keep as $uid => $name) self::remember($pdo, (string) $uid, $name, $deviceId);
+            $pdo->exec('CREATE TABLE IF NOT EXISTS door_emergency_cards (
+                rfid_uid VARCHAR(10) NOT NULL PRIMARY KEY, card_name VARCHAR(60) NOT NULL,
+                device_id INT NULL, reported_at DATETIME NOT NULL)');
+            $uids = array_map('strval', array_keys($keep));
+            $sql = 'DELETE FROM door_emergency_cards WHERE device_id = ?'
+                . ($uids === [] ? '' : ' AND rfid_uid NOT IN (' . implode(',', array_fill(0, count($uids), '?')) . ')');
+            $pdo->prepare($sql)->execute([$deviceId, ...$uids]);
+            self::$reported = null;
+        } catch (Throwable $error) {
+            error_log('Emergency cards: ' . $error->getMessage());
+        }
+    }
+
     /** @return array<string, string> */
     private static function reportedCards(): array
     {

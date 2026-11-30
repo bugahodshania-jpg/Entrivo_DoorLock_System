@@ -109,6 +109,24 @@ try {
     $service->forController(1, null, '');
     expectCard($service->emergencyCard(['actor_id' => 1])['door']['matches'] === true, 'The door confirms the removal.');
 
+    // The door reports its full built-in list: new cards are added with their names, removed ones are forgotten.
+    putenv('DOOR_EMERGENCY_RFID_UIDS'); // only the door's own cards count here
+    $pdo->exec("INSERT INTO door_emergency_cards VALUES ('9999999999', 'Other door card', 2, NOW())");
+    EmergencyCards::syncDevice($pdo, 1, [
+        ['uid' => '1A00000001', 'name' => 'Super Admin Override'],
+        ['uid' => '1a00000002', 'name' => 'Emergency Exit'],
+        ['uid' => '1A00000003', 'name' => 'Master Card'],
+    ]);
+    $uids = EmergencyCards::uids();
+    expectCard(!in_array('4300C46DDF', $uids, true) && EmergencyCards::nameFor('1A00000002') === 'Emergency Exit'
+        && in_array('1A00000001', $uids, true) && in_array('1A00000003', $uids, true) && in_array('9999999999', $uids, true),
+        'The old built-in card is removed, the 3 new ones work, another door keeps its card. Got ' . json_encode($uids));
+    $listed = $service->emergencyCard(['actor_id' => 1])['built_in_cards'];
+    expectCard(array_column($listed, 'name') === ['Emergency Exit', 'Master Card', 'Super Admin Override'], 'The portal lists all 3. Got ' . json_encode($listed));
+    expectCardError(fn () => $service->setEmergencyCard($super + ['uid' => '1A00000003']), 422, 'Any built-in card is refused as the portal card.');
+    EmergencyCards::syncDevice($pdo, 1, [['uid' => 'bad', 'name' => 'x']]);
+    expectCard(count(EmergencyCards::uids()) === 4, 'A malformed list changes nothing.');
+
     echo "PASS: a Super Admin sets, replaces and removes the portal emergency card (password checked, registered and built-in cards refused); the door receives it and reports it saved; it works next to the built-in card.\n";
 } finally {
     foreach ($tables as $table) $pdo->exec("DROP TEMPORARY TABLE IF EXISTS {$table}");

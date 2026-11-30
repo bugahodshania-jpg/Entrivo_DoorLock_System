@@ -1344,7 +1344,7 @@ const cardEnding = (uid) => (uid ? `ending ${String(uid).slice(-4)}` : '');
  */
 function EmergencyCardSection({ user, deviceId }) {
   const confirmAction = useActionConfirm();
-  const [state, setState] = useState({ loading: true, error: '', card: null, door: null, builtIn: null });
+  const [state, setState] = useState({ loading: true, error: '', card: null, door: null, builtIn: [] });
   const [form, setForm] = useState({ uid: '', name: '' });
   const [scans, setScans] = useState({ loading: false, list: [] });
   const [notice, setNotice] = useState({ text: '', error: false });
@@ -1373,7 +1373,7 @@ function EmergencyCardSection({ user, deviceId }) {
   }
 
   function apply(data) {
-    setState({ loading: false, error: '', card: data.card || null, door: data.door || null, builtIn: data.built_in || null });
+    setState({ loading: false, error: '', card: data.card || null, door: data.door || null, builtIn: data.built_in_cards || (data.built_in ? [data.built_in] : []) });
   }
 
   async function load(resetForm = false) {
@@ -1551,17 +1551,19 @@ function EmergencyCardSection({ user, deviceId }) {
               </div>
               <div className="settings-ecard-current">
                 <div className="settings-ecard-current-head">
-                  <span>Built-in card</span>
+                  <span>{state.builtIn.length > 1 ? `Built-in cards (${state.builtIn.length})` : 'Built-in card'}</span>
                   <span className="settings-door-tag is-auto">Always on</span>
                 </div>
-                <strong>{state.builtIn ? `${state.builtIn.name} · ${cardEnding(state.builtIn.uid)}` : 'Not reported yet'}</strong>
+                {state.builtIn.length === 0 ? <strong>Not reported yet</strong> : state.builtIn.map((card) => (
+                  <strong key={card.uid}>{`${card.name} · ${cardEnding(card.uid)}`}</strong>
+                ))}
                 <small>Set in the door firmware (Secrets.h). Changed only by uploading.</small>
               </div>
             </div>
             </div>
 
             <p className="settings-ecard-note">
-              Both cards open the door at any time and every use is logged. The door receives a change within a few seconds while
+              The portal card and the built-in cards open the door at any time and every use is logged. The door receives a change within a few seconds while
               online and keeps it through restarts; while offline, the old card works until it reconnects. Use a card that is not
               registered to anyone. Every change needs your password and is saved in the Door control logs.
             </p>

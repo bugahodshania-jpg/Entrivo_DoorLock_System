@@ -627,14 +627,14 @@ bool authorizeMatchedFingerprint(uint16_t matchedSlot, String &message, bool isE
     return granted;
 }
 
-// The controller's own emergency card (Secrets.h): flagged with its name so
-// the backend grants and logs it as an emergency card online too.
+// The controller's own emergency cards (Secrets.h): flagged with the card's
+// name so the backend grants and logs it as an emergency card online too.
 static void flagLocalEmergencyCard(JsonDocument &payload, const char *uid)
 {
-    const String card(OFFLINE_ACCESS_CARD_UID);
-    if (card.length() != 10 || uid == nullptr || !card.equalsIgnoreCase(uid)) return;
+    const char *name = builtInCardName(uid);
+    if (name == nullptr) return;
     payload["emergency_card"] = true;
-    payload["card_name"] = OFFLINE_ACCESS_CARD_NAME;
+    payload["card_name"] = name;
 }
 
 bool authorizeRfid(const String &uid, bool isExit, String &message, DoorDecision *decision, bool *backendUnreachable,

@@ -301,8 +301,7 @@ namespace {
     // Emergency cards that open the door even when the backend is unreachable:
     // the built-in card (Secrets.h) and the portal card saved in NVS. Both work.
     bool isBuiltInEmergencyCard(const String &uid) {
-        const String card(OFFLINE_ACCESS_CARD_UID);
-        return card.length() == 10 && uid.equalsIgnoreCase(card);
+        return builtInCardName(uid.c_str()) != nullptr;
     }
 
     bool isOfflineAccessCard(const String &uid) {
@@ -310,7 +309,8 @@ namespace {
     }
 
     String emergencyCardName(const String &uid) {
-        return isBuiltInEmergencyCard(uid) ? String(OFFLINE_ACCESS_CARD_NAME) : String(portalEmergencyCardName());
+        const char *builtIn = builtInCardName(uid.c_str());
+        return builtIn ? String(builtIn) : String(portalEmergencyCardName());
     }
 
     void discardBufferedScans() {

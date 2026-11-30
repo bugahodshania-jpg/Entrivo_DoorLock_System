@@ -388,7 +388,8 @@ final class DoorControlService
                 'matches' => strtoupper((string) $doorUid) === strtoupper($uid),
                 'reported_at' => $row['emergency_card_door_at'],
             ],
-            'built_in' => $this->builtInCard($deviceId),
+            'built_in' => $this->builtInCards($deviceId)[0] ?? null, // older portals
+            'built_in_cards' => $this->builtInCards($deviceId),
         ];
     }
 
@@ -415,8 +416,8 @@ final class DoorControlService
             if ($taken) {
                 throw new DoorStatusException('This card is registered to a user. Use an unregistered card as the emergency card.', 422);
             }
-            if (($this->builtInCard($deviceId)['uid'] ?? null) === $uid) {
-                throw new DoorStatusException("This is already the door's built-in emergency card. Use a different card.", 422);
+            if (in_array($uid, array_column($this->builtInCards($deviceId), 'uid'), true)) {
+                throw new DoorStatusException("This is already one of the door's built-in emergency cards. Use a different card.", 422);
             }
         }
         self::ensureEmergencySchema($this->pdo);
@@ -442,17 +443,21 @@ final class DoorControlService
             + $this->emergencyCard($input);
     }
 
-    /** The door's built-in card (Secrets.h), as the controller reported it; null if never reported. */
-    private function builtInCard(int $deviceId): ?array
+    /**
+     * The door's built-in cards (Secrets.h), as the controller reported them;
+     * empty if never reported.
+     * @return list<array{uid: string, name: string}>
+     */
+    private function builtInCards(int $deviceId): array
     {
         try {
-            $query = $this->pdo->prepare('SELECT rfid_uid, card_name FROM door_emergency_cards WHERE device_id = ? ORDER BY reported_at DESC LIMIT 1');
+            $query = $this->pdo->prepare('SELECT rfid_uid, card_name FROM door_emergency_cards WHERE device_id = ? ORDER BY card_name, rfid_uid');
             $query->execute([$deviceId]);
-            $row = $query->fetch(PDO::FETCH_ASSOC);
+            $rows = $query->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException) {
-            return null; // the door has not reported its card yet
+            return []; // the door has not reported its cards yet
         }
-        return $row ? ['uid' => strtoupper((string) $row['rfid_uid']), 'name' => (string) $row['card_name']] : null;
+        return array_map(static fn (array $row) => ['uid' => strtoupper((string) $row['rfid_uid']), 'name' => (string) $row['card_name']], $rows);
     }
 
     private function adminName(int $userId): ?string
