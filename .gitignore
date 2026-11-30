@@ -12,3 +12,7 @@ esp32/**/Secrets.h
 
 # Downloaded reference papers (kept locally, not in git)
 Manuscript/**/*.pdf
+
+# Database backups (real accounts and personal data: kept locally, never in git)
+database/*backup*.sql
+!database/create_fingerprint_enrollment_backups.sql

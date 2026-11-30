@@ -18,12 +18,18 @@
     --paper: #ffffff;
     --font: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   }
-  @page { size: A4 portrait; margin: 12mm; }
+  @page { size: A4 portrait; margin: 8mm 12mm; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   html, body { margin: 0; }
   body { background: var(--paper); color: var(--ink); font-family: var(--font); }
 
-  .help { max-width: 170mm; margin: 0 auto; padding: 14px 16px 0; font-size: 13px; line-height: 1.45; }
+  /* Brand banner at the top of the screen view (not printed). */
+  .brand {
+    margin: 16px auto 0; max-width: 176mm; padding: 2.5mm 0;
+    background: linear-gradient(135deg, var(--forest) 0%, var(--forest-deep) 100%);
+    border-bottom: 1mm solid var(--gold); text-align: center; line-height: 1.2;
+  }
+  .brand span { font: 700 18pt var(--font); letter-spacing: 0.32em; text-transform: uppercase; color: var(--gold); padding-left: 0.32em; }
 
   .sheet { display: flex; flex-wrap: wrap; gap: 8mm; justify-content: center; align-items: stretch; padding: 16px; }
 
@@ -52,22 +58,57 @@
   /* Small labels that mark where to tap a card, printed under the two guides. */
   .icons { display: flex; flex-wrap: wrap; gap: 8mm; justify-content: center; padding: 0 16px 16px; }
   .tap {
-    width: 38mm; height: 38mm; background: #1a1a1a; border: 0;
+    width: 52mm; height: 44mm;
+    /* Black label with a gold and green accent stripe on the right edge. */
+    position: relative; background: #000000;
+    padding-right: 9mm; border: 0;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5mm;
   }
   .tap svg { width: 100%; height: 100%; }
+  /* Right edge: a green line, then a gold band with the brand name. */
+  .tap::before {
+    content: ""; position: absolute; top: 0; bottom: 0; right: 7.5mm; width: 1.5mm; background: var(--forest);
+  }
+  .tap::after {
+    content: "ENTRIVO"; position: absolute; top: 0; bottom: 0; right: 0; width: 7.5mm;
+    background: var(--gold); color: var(--forest-deep);
+    writing-mode: vertical-rl; display: flex; align-items: center; justify-content: center;
+    font: 700 7pt var(--font); letter-spacing: 0.35em;
+  }
+  /* Plain version: black only, no stripe. */
+  .tap.plain { padding-right: 0; }
+  .tap.plain::before, .tap.plain::after { content: none; }
+
+  /* Five touch-sensor tags in one row under the card labels. */
+  .sensor-tags { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 3.5mm; justify-content: center; align-items: center; }
+  /* Tags for the special cards, colour-coded: red emergency, green override, gold master. */
+  .card-tag {
+    display: flex; align-items: center; justify-content: center; width: 40mm; min-height: 10.2mm; padding: 2mm 0; text-align: center;
+    font: 700 7.5pt var(--font); letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.15;
+  }
+  .card-tag.emergency { background: #b3261e; color: #ffffff; }
+  .card-tag.override { background: var(--forest); color: #ffffff; }
+  .card-tag.master { background: var(--gold); color: var(--forest-deep); }
+  /* Small tag that marks the touch sensor; the box fits the text. */
+  .sensor-tag {
+    /* 15 mm wide, the width of the TTP223 touch sensor; the text runs on two lines. */
+    align-self: center; display: inline-block; width: 15mm; padding: 1.5mm 0;
+    background: #000000; color: #ffffff; text-align: center;
+    font: 700 7.5pt var(--font); letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.15;
+  }
   .tap b { font-size: 6.5pt; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #ffffff; }
 
   @media print {
-    .icons { padding: 8mm 0 0; }
-    .help { display: none; }
+    /* Tighter spacing so the labels and tags fit on the same A4 page. */
+    .icons { padding: 5mm 0 0; gap: 5mm 8mm; }
+    .brand { display: none; }
     .sheet { padding: 0; flex-wrap: nowrap; }
   }
 </style>
 </head>
 <body>
 
-<p class="help"><b>To print:</b> press Ctrl+P and choose A4, portrait, 100% scale, and turn on "Background graphics". Each sticker is 80 mm wide. Cut on the outline.</p>
+<header class="brand"><span>Entrivo</span></header>
 
 <main class="sheet">
 
@@ -98,13 +139,14 @@
       <ol>
         <li><span>Go out and close the door.</span></li>
         <li><span>Touch the touch sensor.</span></li>
-        <li><span>Put your finger on the scanner within 15 seconds. The door locks.</span></li>
+        <li><span>Put the same finger you used to go in on the scanner within 15 seconds. The door locks.</span></li>
       </ol>
     </div>
     <div class="box">
       <h2>Emergency (no internet)</h2>
       <ol>
-        <li><span>Tap the emergency card on the card reader outside the door. The door opens.</span></li>
+        <li><span>Use your finger or card as usual. The door opens if you have a schedule now.</span></li>
+        <li><span>If it does not open, tap the emergency card on the card reader outside the door. The door opens.</span></li>
         <li><span>To lock, follow the steps above.</span></li>
       </ol>
     </div>
@@ -126,11 +168,11 @@
       </ol>
     </div>
     <div class="sec">
-      <h2>If you have no card</h2>
+      <h2>If you used your fingerprint<br>(no card)</h2>
       <ol>
         <li><span>Go out and close the door.</span></li>
         <li><span>Touch the touch sensor outside.</span></li>
-        <li><span>Put your finger on the scanner within 15 seconds. The door locks.</span></li>
+        <li><span>Put the same finger you used to go in on the scanner within 15 seconds. The door locks.</span></li>
       </ol>
     </div>
     <div class="sec">
@@ -144,7 +186,7 @@
     <div class="box">
       <h2>Emergency (no internet)</h2>
       <ol>
-        <li><span>Tap the emergency card on the card reader inside the room. The door opens.</span></li>
+        <li><span>Tap your card or the emergency card on the card reader inside the room. The door opens.</span></li>
         <li><span>Go out and close the door.</span></li>
         <li><span>Touch the touch sensor outside to lock it again.</span></li>
       </ol>
@@ -156,30 +198,56 @@
 
 <section class="icons" aria-label="Card reader labels">
   <div class="tap">
-    <svg viewBox="0 0 100 100" role="img" aria-label="RFID card reader" fill="none" stroke="#f2f2f2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <svg viewBox="0 0 118 100" role="img" aria-label="RFID card reader" fill="none" stroke="#f2f2f2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <path d="M14 26V18a4 4 0 0 1 4-4h8"/>
-      <path d="M74 14h8a4 4 0 0 1 4 4v8"/>
+      <path d="M92 14h8a4 4 0 0 1 4 4v8"/>
       <path d="M14 74v8a4 4 0 0 0 4 4h8"/>
-      <path d="M86 74v8a4 4 0 0 1-4 4h-8"/>
-      <rect x="33" y="40.5" width="27" height="18" rx="3" transform="rotate(25 46.5 49.5)"/>
-      <path d="M57 35.5A5 5 0 0 1 62 40.5"/>
-      <path d="M57 31A9.5 9.5 0 0 1 66.5 40.5"/>
-      <path d="M57 26.5A14 14 0 0 1 71 40.5"/>
-      <text x="50" y="71.5" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="5.6" letter-spacing="1" fill="#f2f2f2" stroke="none">TAP YOUR CARD</text>
+      <path d="M104 74v8a4 4 0 0 1-4 4h-8"/>
+      <g transform="translate(9 0)">
+        <rect x="33" y="40.5" width="27" height="18" rx="3" transform="rotate(25 46.5 49.5)"/>
+        <path d="M57 35.5A5 5 0 0 1 62 40.5"/>
+        <path d="M57 31A9.5 9.5 0 0 1 66.5 40.5"/>
+        <path d="M57 26.5A14 14 0 0 1 71 40.5"/>
+        <text x="50" y="71.5" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="5.6" letter-spacing="1" fill="#f2f2f2" stroke="none">TAP YOUR CARD</text>
+      </g>
     </svg>
   </div>
-  <div class="tap">
-    <svg viewBox="0 0 100 100" role="img" aria-label="RFID card reader" fill="none" stroke="#f2f2f2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <div class="tap plain">
+    <svg viewBox="0 0 118 100" role="img" aria-label="RFID card reader" fill="none" stroke="#f2f2f2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <path d="M14 26V18a4 4 0 0 1 4-4h8"/>
-      <path d="M74 14h8a4 4 0 0 1 4 4v8"/>
+      <path d="M92 14h8a4 4 0 0 1 4 4v8"/>
       <path d="M14 74v8a4 4 0 0 0 4 4h8"/>
-      <path d="M86 74v8a4 4 0 0 1-4 4h-8"/>
-      <rect x="33" y="40.5" width="27" height="18" rx="3" transform="rotate(25 46.5 49.5)"/>
-      <path d="M57 35.5A5 5 0 0 1 62 40.5"/>
-      <path d="M57 31A9.5 9.5 0 0 1 66.5 40.5"/>
-      <path d="M57 26.5A14 14 0 0 1 71 40.5"/>
-      <text x="50" y="71.5" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="5.6" letter-spacing="1" fill="#f2f2f2" stroke="none">TAP YOUR CARD</text>
+      <path d="M104 74v8a4 4 0 0 1-4 4h-8"/>
+      <g transform="translate(9 0)">
+        <rect x="33" y="40.5" width="27" height="18" rx="3" transform="rotate(25 46.5 49.5)"/>
+        <path d="M57 35.5A5 5 0 0 1 62 40.5"/>
+        <path d="M57 31A9.5 9.5 0 0 1 66.5 40.5"/>
+        <path d="M57 26.5A14 14 0 0 1 71 40.5"/>
+        <text x="50" y="71.5" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="5.6" letter-spacing="1" fill="#f2f2f2" stroke="none">TAP YOUR CARD</text>
+      </g>
     </svg>
+  </div>
+  <div class="tap plain">
+    <svg viewBox="0 0 118 100" role="img" aria-label="RFID card reader" fill="none" stroke="#f2f2f2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14 26V18a4 4 0 0 1 4-4h8"/>
+      <path d="M92 14h8a4 4 0 0 1 4 4v8"/>
+      <path d="M14 74v8a4 4 0 0 0 4 4h8"/>
+      <path d="M104 74v8a4 4 0 0 1-4 4h-8"/>
+      <g transform="translate(9 0)">
+        <rect x="33" y="40.5" width="27" height="18" rx="3" transform="rotate(25 46.5 49.5)"/>
+        <path d="M57 35.5A5 5 0 0 1 62 40.5"/>
+        <path d="M57 31A9.5 9.5 0 0 1 66.5 40.5"/>
+        <path d="M57 26.5A14 14 0 0 1 71 40.5"/>
+        <text x="50" y="71.5" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="5.6" letter-spacing="1" fill="#f2f2f2" stroke="none">TAP YOUR CARD</text>
+      </g>
+    </svg>
+  </div>
+  <div class="sensor-tags">
+    <div class="sensor-tag">Touch<br>Sensor</div>
+    <div class="sensor-tag">Touch<br>Sensor</div>
+    <div class="card-tag emergency">Emergency<br>Exit Card</div>
+    <div class="card-tag override">Override<br>Super Admin Card</div>
+    <div class="card-tag master">Master Card</div>
   </div>
 </section>
 </body>
