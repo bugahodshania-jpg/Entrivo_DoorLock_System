@@ -151,7 +151,7 @@ function SavedSchedulesSection({ saved, offline }) {
         ? `${offline ? 'Schedules changed since the door last saved them; it downloads the new copy once it is back online.' : 'Schedules changed. The door is downloading the new copy now (within a few seconds while locked).'}${saved.savedAt ? ` Last saved ${saved.savedAt}.` : ''}${covers}`
         : `Saved ${saved.savedAt || 'recently'}.${covers}${offline ? ' Changes made while it is offline reach it once it reconnects.' : ''}`;
   return (
-    <section className="door-section" aria-labelledby="door-section-saved-title">
+    <section className={`door-section door-section-saved is-${status}`} aria-labelledby="door-section-saved-title">
       <header className="door-section-head">
         <span className="door-section-icon"><CalendarCheck size={16} aria-hidden="true" /></span>
         <div>

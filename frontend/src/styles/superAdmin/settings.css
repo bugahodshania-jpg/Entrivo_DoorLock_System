@@ -1634,6 +1634,14 @@
 .door-section-chip { background: #e3f1e9; border-radius: 999px; color: #0c4b2d; font-size: 11.5px; font-weight: 700; padding: 3px 10px; white-space: nowrap; }
 .door-section-chip.is-unlocked { background: #fbeee0; color: #8a4510; }
 .door-section-chip.is-unknown { background: #fbf2cc; color: #7a5d10; }
+/* Saved schedules card: tinted by whether the door's copy is current */
+.door-section-saved.is-current { background: #f0f8f3; border-color: #cfe5d8; }
+.door-section-saved.is-updating,
+.door-section-saved.is-unknown { background: #fffaeb; border-color: #f1e2b0; }
+.door-section-saved.is-updating .door-section-icon,
+.door-section-saved.is-unknown .door-section-icon { background: #fbf2cc; color: #7a5d10; }
+.door-section-saved.is-none { background: #fff6ee; border-color: #f2d9c1; }
+.door-section-saved.is-none .door-section-icon { background: #fbeee0; color: #8a4510; }
 
 /* Segmented scheduling switch */
 .door-split .door-mode-switch { background: #f1f5f3; border: 1px solid #e3ebe6; border-radius: 3px; gap: 4px; padding: 4px; }
