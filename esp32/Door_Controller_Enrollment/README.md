@@ -169,8 +169,9 @@ While online, the controller keeps a copy of who may enter today and the next
 7 days (`/api/door_access_cache.php`, built by the backend's
 `DoorAccessCacheService.php`). Each locked door status reply carries
 `access_cache_version`; when it differs from the saved copy, the controller
-downloads the new one while the door is locked and idle (within about a minute
-of a change in the portal). The copy holds only credentials that would pass
+downloads the new one while the door is locked and idle (within one or two
+heartbeats of a change in the portal, since any portal change clears the
+backend's cached version). The copy holds only credentials that would pass
 every live entry check except the schedule, and their approved windows:
 students their overrides, faculty and staff their regular and override
 schedules; admins and emergency cards enter at any time.

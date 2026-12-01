@@ -208,7 +208,11 @@ void initAccessCache() {
 }
 
 void noteAccessCacheVersion(uint32_t version) {
-    if (version != 0) wantedVersion = version;
+    if (version == 0 || version == wantedVersion) return;
+    wantedVersion = version;
+    // A new copy on the backend: download it at the next idle moment instead of
+    // waiting out the pause after the previous successful download.
+    if (!lastAttemptFailed) lastAttemptAt = 0;
 }
 
 void serviceAccessCache() {

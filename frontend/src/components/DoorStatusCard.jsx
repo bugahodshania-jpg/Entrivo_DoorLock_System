@@ -146,9 +146,9 @@ function SavedSchedulesSection({ saved, offline }) {
   const text = status === 'unknown'
     ? 'The door has not reported its saved schedules. Upload the latest door firmware to see them here.'
     : status === 'none'
-      ? (offline ? 'The door has no saved schedules yet.' : 'The door has no saved schedules yet. It downloads them within about a minute while locked.')
+      ? (offline ? 'The door has no saved schedules yet.' : 'The door has no saved schedules yet. It downloads them within a few seconds while locked.')
       : status === 'updating'
-        ? `${offline ? 'Schedules changed since the door last saved them; it downloads the new copy once it is back online.' : 'Schedules changed. The door downloads the new copy within about a minute while locked.'}${saved.savedAt ? ` Last saved ${saved.savedAt}.` : ''}${covers}`
+        ? `${offline ? 'Schedules changed since the door last saved them; it downloads the new copy once it is back online.' : 'Schedules changed. The door is downloading the new copy now (within a few seconds while locked).'}${saved.savedAt ? ` Last saved ${saved.savedAt}.` : ''}${covers}`
         : `Saved ${saved.savedAt || 'recently'}.${covers}${offline ? ' Changes made while it is offline reach it once it reconnects.' : ''}`;
   return (
     <section className="door-section" aria-labelledby="door-section-saved-title">
@@ -265,6 +265,8 @@ export function DoorControlPanel({
 
           {notice.text ? <p className={`door-control-notice${notice.error ? ' is-error' : ''}`} role="status">{notice.text}</p> : null}
 
+          <SavedSchedulesSection saved={door.savedSchedules} offline={offline} />
+
           {canControl ? (
             <section className="door-section" aria-labelledby="door-section-mode-title">
               <header className="door-section-head">
@@ -286,8 +288,6 @@ export function DoorControlPanel({
               </div>
             </section>
           ) : null}
-
-          <SavedSchedulesSection saved={door.savedSchedules} offline={offline} />
 
           {showLock ? (
             <section className="door-section" aria-labelledby="door-section-lock-title">

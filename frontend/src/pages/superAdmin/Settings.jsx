@@ -1086,7 +1086,7 @@ const SCHEDULE_RULES = [
   ['Regular and override', 'A running regular schedule is used first. An override does not cancel the regular schedule; it adds its own window.'],
   ['Exit', 'Never refused. Leaving after the schedule ends is logged as Extended, with the minutes over.'],
   ['End reminder', 'The door plays a reminder 15 minutes before the schedule ends, twice. If the end time is edited, it plans the reminder again.'],
-  ['Offline', 'The door keeps a copy of who may enter today and the next 7 days, updated within about a minute of any change. Without internet it checks that copy with its own clock; entries upload later with an Offline tag.'],
+  ['Offline', 'The door keeps a copy of who may enter today and the next 7 days, updated within seconds of any change. Without internet it checks that copy with its own clock; entries upload later with an Offline tag.'],
   ['New schedules', 'Only fully active accounts (approved, active, password changed, sign-up finished) can be given a schedule.'],
 ];
 
