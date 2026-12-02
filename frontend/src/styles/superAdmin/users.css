@@ -911,7 +911,7 @@
   padding: 2px 6px;
   width: max-content;
 }
-.manage-users-room-card .manage-users-room-row { align-items: center; display: flex; gap: 12px; justify-content: space-between; }
+.manage-users-room-card .manage-users-room-row { align-items: center; display: flex; gap: 12px; justify-content: space-between; padding: 10px 12px 12px; }
 .manage-users-room-card .manage-users-room-row strong { color: #10251d; font-size: 13px; }
 .manage-users-room-card .manage-users-room-row p { color: #4f5f58; font-size: 12px; line-height: 1.45; margin: 3px 0 0; }
 .manage-users-room-button {
