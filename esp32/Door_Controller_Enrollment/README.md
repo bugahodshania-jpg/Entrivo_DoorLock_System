@@ -93,7 +93,7 @@ function's output. This sketch drives GPIO17 and keeps GPIO4 idle.
 5. Once exit is authorized, network requests and sensor work stop until touch
    locks the door. Enrollment and imports only run while locked.
 
-Voice prompts are the DFPlayer files `/MP3/0001.mp3` to `0029.mp3`, at volume `DFPLAYER_VOLUME` (Config.h, 26; 30 = loudest):
+Voice prompts are the DFPlayer files `/MP3/0001.mp3` to `0028.mp3`, at volume `DFPLAYER_VOLUME` (Config.h, 26; 30 = loudest):
 
 | Track | Plays when |
 |---|---|
@@ -119,13 +119,12 @@ Voice prompts are the DFPlayer files `/MP3/0001.mp3` to `0029.mp3`, at volume `D
 | 0020 | Enrollment succeeded (third scan matched the stored slot) |
 | 0021 | Enrollment failed: the scans did not match |
 | 0022 | Enrollment cancelled |
-| 0023 | Not used any more: an entry let in offline now plays 0001 (or the override track) like online. Keep the file on the SD card. |
-| 0024 | Once per outage, 60 s after the backend stops answering: "Attention: the door system has lost its connection. Door access is limited until it returns. Entries and exits are still saved." |
-| 0025 | Override Access Card tapped at the entrance: "Override card detected. Please scan your fingerprint." |
-| 0026 | Override card + fingerprint accepted: "Identity verified. Override access granted. Door unlocked." |
-| 0027 | Override card: the finger was not recognized, tries left: "Fingerprint not recognized. Please try again." |
-| 0028 | Override card: 15 s passed, or 3 unrecognized tries: "Override cancelled. Please tap the card again." |
-| 0029 | Override card: the finger's owner is not allowed (a student, an admin, or not on the card's list): "This account is not allowed to use the override card." |
+| 0023 | Override Access Card tapped at the entrance: "Override card detected. Please scan your fingerprint to open the door." |
+| 0024 | Override card + fingerprint accepted: "Identity verified. Override access granted. Door unlocked." |
+| 0025 | Override card: the finger was not recognized, tries left: "Fingerprint not recognized. Please try again." |
+| 0026 | Override card: 15 s passed, or 3 unrecognized tries: "Override cancelled. Please tap the card again." |
+| 0027 | Override card: the finger's owner is not allowed (a student, an admin, or not on the card's list): "This account is not allowed to use the override card." |
+| 0028 | Once per outage, 60 s after the backend stops answering: "Attention: the door system has lost its connection. Door access is limited until it returns. Entries and exits are still saved." |
 
 Override Access Cards are registered by a Super Admin in Settings > Override
 cards. Tap the card at the entrance reader, then scan a fingerprint within 15 s

@@ -80,7 +80,7 @@ firmware in use. Its README has the full wiring, voice tracks and behaviour:
 - **Exit and locking.** A card on the exit reader inside (GPIO 27), or touch and
   then the same finger, records the exit and arms the TTP223 touch sensor
   (GPIO 18). Touching the sensor then locks the door. Exit is never refused.
-- **Voice.** A DFPlayer Mini plays tracks `0001`–`0024` through a GF1002
+- **Voice.** A DFPlayer Mini plays tracks `0001`–`0028` through a GF1002
   amplifier and 4 Ω speaker at volume 26, including a reminder 15 minutes
   before a schedule ends.
 - **Offline.** The controller keeps a copy of who may enter today and the next

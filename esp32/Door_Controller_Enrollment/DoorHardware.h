@@ -3,7 +3,7 @@
 
 #include <Arduino.h>
 
-// DFPlayer tracks: SD card folder /mp3, files 0001.mp3 ... 0029.mp3.
+// DFPlayer tracks: SD card folder /mp3, files 0001.mp3 ... 0028.mp3.
 enum AudioTrack : uint16_t {
     AUDIO_ACCESS_GRANTED = 1,   // "Access granted. Door unlocked. You may now enter."
     AUDIO_ACCESS_DENIED = 2,    // "...not authorized to access this room at the current time."
@@ -27,14 +27,13 @@ enum AudioTrack : uint16_t {
     AUDIO_ENROLL_SUCCESS = 20,      // "Fingerprint enrolled successfully."
     AUDIO_ENROLL_FAILED = 21,       // "Enrollment failed. The fingerprints did not match. Please try again."
     AUDIO_ENROLL_CANCELLED = 22,    // "Enrollment cancelled."
-    AUDIO_OFFLINE_ENTRY_SAVED = 23, // "The system is offline. Access granted. Your entry is saved and will be recorded when the connection returns."
-    AUDIO_CONNECTION_LOST = 24,     // "Attention: the door system has lost its connection. Door access is limited until it returns. Entries and exits are still saved."
     // Override Access Card + fingerprint (faculty and staff only).
-    AUDIO_OVERRIDE_CARD_SCAN = 25,      // "Override card detected. Please scan your fingerprint."
-    AUDIO_OVERRIDE_CARD_GRANTED = 26,   // "Identity verified. Override access granted. Door unlocked."
-    AUDIO_OVERRIDE_CARD_RETRY = 27,     // "Fingerprint not recognized. Please try again."
-    AUDIO_OVERRIDE_CARD_CANCELLED = 28, // "Override cancelled. Please tap the card again."
-    AUDIO_OVERRIDE_CARD_REFUSED = 29,   // "This account is not allowed to use the override card."
+    AUDIO_OVERRIDE_CARD_SCAN = 23,      // "Override card detected. Please scan your fingerprint to open the door."
+    AUDIO_OVERRIDE_CARD_GRANTED = 24,   // "Identity verified. Override access granted. Door unlocked."
+    AUDIO_OVERRIDE_CARD_RETRY = 25,     // "Fingerprint not recognized. Please try again."
+    AUDIO_OVERRIDE_CARD_CANCELLED = 26, // "Override cancelled. Please tap the card again."
+    AUDIO_OVERRIDE_CARD_REFUSED = 27,   // "This account is not allowed to use the override card."
+    AUDIO_CONNECTION_LOST = 28,         // "Attention: the door system has lost its connection. Door access is limited until it returns. Entries and exits are still saved."
 };
 
 void initDoorHardware();

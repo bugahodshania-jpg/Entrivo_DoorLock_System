@@ -38,7 +38,7 @@ namespace {
     String overrideCardName;
     unsigned long overridePendingAt = 0;
     uint8_t overrideTries = 0;
-    // 0024 once per outage: the backend has not answered for 60 s. Reset when
+    // 0028 once per outage: the backend has not answered for 60 s. Reset when
     // a status report succeeds again.
     constexpr unsigned long CONNECTION_LOST_ANNOUNCE_MS = 60000UL;
     bool connectionLostAnnounced = false;
