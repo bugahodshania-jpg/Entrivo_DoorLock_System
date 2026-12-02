@@ -7,7 +7,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import axiosClient from '../../api/axiosClient';
 import AccessTrendChart from '../../components/AccessTrendChart';
-import StaffWorkHoursCard from '../../components/StaffWorkHoursCard';
+import StaffWorkHoursCard, { StaffWeekStrip } from '../../components/StaffWorkHoursCard';
 import '../../styles/superAdmin/dashboard.css';
 import '../../styles/user/userPortal.css';
 
@@ -32,6 +32,19 @@ export default function UserDashboard({ user }) {
   // Staff only: today's work hours (null for faculty).
   const [staffHours, setStaffHours] = useState(null);
   const isStaff = user?.role === 'staff';
+  // Staff: their schedules, for the This Week strip's per-day counts.
+  const [staffSchedules, setStaffSchedules] = useState([]);
+
+  useEffect(() => {
+    if (!isStaff || !user?.id) return undefined;
+    let isActive = true;
+    axiosClient.get('/api/user_portal.php', { params: { action: 'schedules', user_id: user.id }, timeout: 10000 })
+      .then((response) => {
+        if (isActive) setStaffSchedules(response.data?.schedules || []);
+      })
+      .catch(() => {});
+    return () => { isActive = false; };
+  }, [isStaff, user?.id]);
   const [chartRange, setChartRange] = useState('week');
   const [isLoading, setIsLoading] = useState(true);
 
@@ -170,6 +183,8 @@ export default function UserDashboard({ user }) {
           </div>
         </article>
       </section>
+
+      {isStaff ? <StaffWeekStrip staffHours={staffHours} schedules={staffSchedules} /> : null}
 
       <section className="dashboard-insights-grid" aria-label="Access and schedule summary">
         <div className="dashboard-insights-main">

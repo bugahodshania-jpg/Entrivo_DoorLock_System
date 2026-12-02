@@ -36,6 +36,72 @@ function useTodayStatus(staffHours) {
   return { tone: 'ended', text: `Ended at ${to12h(today.end)}` };
 }
 
+/** "YYYY-MM-DD" shifted by whole days. */
+function shiftDate(dateStr, days) {
+  const date = new Date(`${dateStr}T00:00:00`);
+  date.setDate(date.getDate() + days);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Staff dashboard: this week (Monday to Sunday) with each day's work hours
+ * and how many approved schedules it has. schedules: My Schedule items
+ * (dateValue, status).
+ */
+export function StaffWeekStrip({ staffHours, schedules = [], href = '/user/my-schedule' }) {
+  if (!staffHours) return null;
+  const today = getManilaDateStamp();
+  const monday = shiftDate(today, 1 - isoWeekday(today));
+  const counts = new Map();
+  schedules.forEach((schedule) => {
+    if (String(schedule.status || '').toLowerCase() !== 'approved') return;
+    const dateStr = String(schedule.dateValue || schedule.scheduleDate || '').slice(0, 10);
+    counts.set(dateStr, (counts.get(dateStr) || 0) + 1);
+  });
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const dateStr = shiftDate(monday, index);
+    return {
+      dateStr,
+      weekday: new Date(`${dateStr}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short' }),
+      dayNumber: Number(dateStr.slice(8, 10)),
+      work: workHoursOn(staffHours, dateStr),
+      room: staffHours.roomHours?.allowed && staffHours.roomHours?.enabled ? staffHours.roomHours.label : '',
+      schedules: counts.get(dateStr) || 0,
+      isToday: dateStr === today,
+      isPast: dateStr < today,
+    };
+  });
+
+  return (
+    <section className="staff-week-strip" aria-labelledby="staff-week-strip-title">
+      <header className="staff-week-strip-head">
+        <h2 id="staff-week-strip-title">This Week</h2>
+        <a className="dashboard-text-link" href={href}>View My Work Schedule</a>
+      </header>
+      <ol className="staff-week-strip-days">
+        {days.map((day) => (
+          <li
+            key={day.dateStr}
+            className={[day.isToday ? 'is-today' : '', day.isPast ? 'is-past' : '', day.work ? 'is-work' : day.room ? 'is-room' : 'is-off'].filter(Boolean).join(' ')}
+            aria-current={day.isToday ? 'date' : undefined}
+          >
+            <span className="staff-week-strip-date">
+              {day.weekday.toUpperCase()} <strong>{day.dayNumber}</strong>
+            </span>
+            <span className="staff-week-strip-hours">
+              {day.work ? day.work.label : day.room ? <>Room hours<br />{day.room}</> : 'Day off'}
+            </span>
+            <span className="staff-week-strip-meta">
+              {day.schedules ? `${day.schedules} schedule${day.schedules === 1 ? '' : 's'}` : ''}
+              {day.isToday ? <em>Today</em> : null}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 /**
  * A staff member's weekly work hours (set by a Super Admin) and their staff
  * room hours access. compact: today's hours only, for the dashboard.
@@ -48,6 +114,13 @@ export default function StaffWorkHoursCard({ staffHours, compact = false }) {
   const todayIso = isoWeekday(getManilaDateStamp());
   const room = staffHours.roomHours;
   const today = days.find((item) => Number(item.day) === todayIso);
+  // Allowed in the shared staff room hours, and they are switched on.
+  const roomOpen = Boolean(room?.allowed && room?.enabled);
+  const intro = hasHours
+    ? 'Set by a Super Admin. The door lets you in during these hours without a schedule.'
+    : roomOpen
+      ? `No personal work hours set yet. You can still enter every day during the staff room hours (${room.label}) without a schedule. Outside them you need a schedule or an approved override.`
+      : 'No work hours set yet. Until a Super Admin sets them, you need a schedule or an approved override to enter.';
 
   return (
     <section className={`staff-work-hours${compact ? ' is-compact' : ''}`} aria-labelledby="staff-work-hours-title">
@@ -55,11 +128,7 @@ export default function StaffWorkHoursCard({ staffHours, compact = false }) {
         <span className="staff-work-hours-icon"><Clock3 size={17} aria-hidden="true" /></span>
         <div>
           <h3 id="staff-work-hours-title">Work Hours</h3>
-          <p>
-            {hasHours
-              ? 'Set by a Super Admin. The door lets you in during these hours without a schedule.'
-              : 'No work hours set yet. Until a Super Admin sets them, you need a schedule or an approved override to enter.'}
-          </p>
+          <p>{intro}</p>
         </div>
         {hasHours ? <span className={`staff-work-hours-status is-${status.tone}`}>{status.text}</span> : null}
       </header>
@@ -87,7 +156,7 @@ export default function StaffWorkHoursCard({ staffHours, compact = false }) {
         </ul>
       ) : null}
 
-      {room?.allowed ? (
+      {room?.allowed && (hasHours || !roomOpen) ? (
         <p className="staff-work-hours-room">
           <DoorOpen size={14} aria-hidden="true" />
           {room.enabled
