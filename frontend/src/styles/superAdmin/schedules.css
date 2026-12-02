@@ -830,6 +830,25 @@
   border-right: 0;
 }
 
+/* Staff work hours: a shaded band behind that day's schedules (My Work Schedule). */
+.schedules-week-work-band {
+  background: repeating-linear-gradient(135deg, rgba(12, 75, 45, 0.07) 0 6px, rgba(12, 75, 45, 0.12) 6px 12px);
+  border-left: 3px solid #0c4b2d;
+  border-radius: 2px;
+  box-sizing: border-box;
+  color: #0c4b2d;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  left: 0;
+  overflow: hidden;
+  padding: 4px 6px;
+  position: absolute;
+  right: 0;
+}
+.schedules-week-work-band span { font-size: 10.5px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
+.schedules-week-work-band small { font-size: 10.5px; font-weight: 600; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 .schedules-week-column.is-today {
   background-color: #f7fbf8;
 }

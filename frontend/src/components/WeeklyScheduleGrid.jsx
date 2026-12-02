@@ -14,12 +14,32 @@ import {
   layoutWeekDayEvents,
 } from '../utils/scheduleCalendar';
 
+// "08:30" -> 510 minutes after midnight.
+function toMinutes(time) {
+  const [hour, minute] = String(time || '').split(':').map(Number);
+  return Number.isFinite(hour) && Number.isFinite(minute) ? hour * 60 + minute : null;
+}
+
+/**
+ * days[].workHours (optional, staff My Work Schedule): { start: "08:00",
+ * end: "17:00", label } shown as a shaded band behind that day's schedules.
+ */
 export default function WeeklyScheduleGrid({ days, onSelectSchedule }) {
   const scrollRef = useRef(null);
   const [hoveredRange, setHoveredRange] = useState(null);
   const weekKey = days[0]?.dateStr || '';
   const dayLayouts = useMemo(
-    () => days.map((day) => ({ ...day, events: layoutWeekDayEvents(day.entries) })),
+    () => days.map((day) => {
+      const workStart = toMinutes(day.workHours?.start);
+      const workEnd = toMinutes(day.workHours?.end);
+      return {
+        ...day,
+        events: layoutWeekDayEvents(day.entries),
+        work: workStart !== null && workEnd !== null && workEnd > workStart
+          ? { start: workStart, end: workEnd, label: day.workHours.label || '' }
+          : null,
+      };
+    }),
     [days],
   );
 
@@ -31,7 +51,10 @@ export default function WeeklyScheduleGrid({ days, onSelectSchedule }) {
     }
 
     const earliestStart = dayLayouts.reduce(
-      (earliest, day) => day.events.reduce((dayEarliest, event) => Math.min(dayEarliest, event.start), earliest),
+      (earliest, day) => day.events.reduce(
+        (dayEarliest, event) => Math.min(dayEarliest, event.start),
+        day.work ? Math.min(earliest, day.work.start) : earliest,
+      ),
       Number.POSITIVE_INFINITY,
     );
     const targetMinutes = Number.isFinite(earliestStart)
@@ -90,6 +113,21 @@ export default function WeeklyScheduleGrid({ days, onSelectSchedule }) {
             className={`schedules-week-column${day.isToday ? ' is-today' : ''}`}
             aria-label={`${day.weekdayLabel} ${day.dayNumber}`}
           >
+            {day.work ? (
+              <div
+                className="schedules-week-work-band"
+                style={{
+                  top: (day.work.start / WEEK_SLOT_MINUTES) * WEEK_SLOT_HEIGHT,
+                  height: ((day.work.end - day.work.start) / WEEK_SLOT_MINUTES) * WEEK_SLOT_HEIGHT,
+                }}
+                title={`Your work hours: ${day.work.label}`}
+                onMouseEnter={() => setHoveredRange({ start: day.work.start, end: day.work.end })}
+                onMouseLeave={() => setHoveredRange(null)}
+              >
+                <span>Work hours</span>
+                {day.work.label ? <small>{day.work.label}</small> : null}
+              </div>
+            ) : null}
             {day.events.map(({ schedule, start, end, lane, lanes }) => {
               const timeLabel = getScheduleTimeLabel(schedule) || `${formatMinutesLabel(start)} - ${formatMinutesLabel(end)}`;
 

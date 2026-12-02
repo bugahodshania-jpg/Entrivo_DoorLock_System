@@ -527,9 +527,11 @@ export default function MySchedule({ user }) {
         entries: (schedulesByDate.get(dateStr) || []).map((schedule) =>
           schedule.isMine ? { ...schedule, ownerName: 'You' } : schedule,
         ),
+        // Staff: that day's work hours, drawn as a band behind the schedules.
+        workHours: isStaff ? workHoursOn(staffHours, dateStr) : null,
       };
     });
-  }, [weekStartDate, schedulesByDate, todayStr]);
+  }, [weekStartDate, schedulesByDate, todayStr, isStaff, staffHours]);
 
   const weekRangeLabel = useMemo(() => {
     if (weekDays.length === 0) {
