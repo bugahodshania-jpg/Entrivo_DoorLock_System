@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { SCHEDULE_MODE_INFO } from './ScheduleModeTag';
 import '../styles/superAdmin/rfid.css';
 import '../styles/superAdmin/accessLogs.css';
 
@@ -77,9 +78,12 @@ export default function AccessLogViewModal({ log, onClose }) {
     },
     {
       title: 'Schedule',
-      fields: log.scheduleId == null
-        ? [['Schedule', 'No associated schedule', true]]
-        : [['Schedule ID', log.scheduleId], ['Schedule Window', log.scheduleWindow || 'Not recorded', true]],
+      fields: [
+        ...(log.scheduleId == null
+          ? [['Schedule', 'No associated schedule', true]]
+          : [['Schedule ID', log.scheduleId], ['Schedule Window', log.scheduleWindow || 'Not recorded', true]]),
+        ['Scheduling Mode', SCHEDULE_MODE_INFO[log.scheduleMode]?.hint || 'Not recorded', true],
+      ],
     },
   ];
 

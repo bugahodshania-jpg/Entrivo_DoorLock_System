@@ -27,6 +27,7 @@ import { getManilaDateStamp } from '../../utils/dateTime';
 import { buildExportNote, exportTable } from '../../utils/exportFiles';
 import { userHasPrivilege } from '../../utils/privileges';
 import OfflineLogTag from '../../components/OfflineLogTag';
+import ScheduleModeTag, { SCHEDULE_MODE_INFO, scheduleModeLabel } from '../../components/ScheduleModeTag';
 import '../../styles/superAdmin/dashboard.css';
 import '../../styles/superAdmin/users.css';
 import '../../styles/superAdmin/accessLogs.css';
@@ -171,6 +172,7 @@ export default function AccessLogs({ user }) {
         log.scheduleWindow,
         log.status,
         log.offline ? 'offline' : '',
+        scheduleModeLabel(log.scheduleMode),
       ]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(normalizedSearchQuery));
@@ -272,6 +274,7 @@ export default function AccessLogs({ user }) {
         'RFID UID',
         'Access Type',
         'Schedule',
+        'Scheduling Mode',
         'Status',
       ],
       rows: visibleAccessLogs.map((log) => [
@@ -285,6 +288,7 @@ export default function AccessLogs({ user }) {
         getRfidUid(log),
         log.accessType,
         `${log.scheduleId ?? 'N/A'} | ${log.scheduleWindow ?? 'N/A'}`,
+        SCHEDULE_MODE_INFO[log.scheduleMode]?.label ?? 'N/A',
         log.status,
       ]),
       fileBaseName:
@@ -595,6 +599,7 @@ export default function AccessLogs({ user }) {
                     <td>
                       <strong>{log.scheduleId ?? 'N/A'}</strong>
                       <span>| {log.scheduleWindow ?? 'N/A'}</span>
+                      <ScheduleModeTag mode={log.scheduleMode} />
                     </td>
                     <td>
                       <span

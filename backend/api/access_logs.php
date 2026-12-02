@@ -67,6 +67,16 @@ try {
 
     $offlineSyncedColumn = AccessLogSchema::offlineSyncedSelect($pdo);
 
+    // The door's scheduling mode (auto / on / off) at the time of each log.
+    $scheduleModeColumn = 'NULL';
+    try {
+        require_once dirname(__DIR__) . '/services/ScheduleModeHistory.php';
+        ScheduleModeHistory::ensureSchema($pdo);
+        $scheduleModeColumn = ScheduleModeHistory::modeAtSelect('access_log.access_timestamp');
+    } catch (Throwable $error) {
+        error_log('Access logs scheduling mode: ' . $error->getMessage());
+    }
+
     $statement = $pdo->prepare(
         "SELECT
             access_log.log_id,
@@ -104,6 +114,7 @@ try {
             {$slotColumn} AS matched_slot,
             {$confidenceColumn} AS match_confidence,
             {$offlineSyncedColumn} AS offline_synced_at,
+            {$scheduleModeColumn} AS schedule_mode,
             access_log.access_status
          FROM access_log
          LEFT JOIN users ON users.id = access_log.user_id
@@ -156,6 +167,8 @@ try {
             // Saved by the door while it had no connection, uploaded later.
             'offline' => $log['offline_synced_at'] !== null,
             'offlineSyncedAt' => $log['offline_synced_at'],
+            // Door scheduling mode in effect when this was recorded: auto, on or off.
+            'scheduleMode' => $log['schedule_mode'],
             ];
         },
         $statement->fetchAll()

@@ -151,6 +151,13 @@ final class DoorControlService
             VALUES (?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE schedule_mode = VALUES(schedule_mode),
             mode_updated_by = VALUES(mode_updated_by), mode_updated_at = NOW()')
             ->execute([$deviceId, $mode, $actor['id']]);
+        // Kept so each access log can show the mode in effect at its time.
+        try {
+            require_once __DIR__ . '/ScheduleModeHistory.php';
+            ScheduleModeHistory::record($this->pdo, $deviceId, $mode, $actor['id']);
+        } catch (Throwable $error) {
+            error_log('Scheduling mode history: ' . $error->getMessage());
+        }
         $label = ['auto' => 'Auto (off only while the door is offline)', 'on' => 'On', 'off' => 'Off'][$mode];
         (new ActivityLogService($this->pdo))->record($actor['id'], 'Update', 'Set door scheduling to ' . $label . '.',
             'Success', null, 'door', (string) $deviceId);
