@@ -18,6 +18,7 @@ import {
   Shield,
   Trash2,
   Unlock,
+  UserCog,
   UserPlus,
   Users,
   X,
@@ -654,6 +655,8 @@ export default function ManageUsers({ user: currentUser } = {}) {
   // daily hours without a schedule. Admins see it; only a Super Admin changes it.
   const [roomAccess, setRoomAccess] = useState({ label: '6:00 AM – 9:00 PM', enabled: true, allowed: new Set(), adminNeedsSchedule: new Set(), canEdit: false });
   const [roomAccessNotice, setRoomAccessNotice] = useState('');
+  const [roleChangeNotice, setRoleChangeNotice] = useState('');
+  const [isRoleChangingUserId, setIsRoleChangingUserId] = useState(null);
 
   function applyRoomAccess(data) {
     if (!data?.hours) return;
@@ -748,6 +751,40 @@ export default function ManageUsers({ user: currentUser } = {}) {
       setRoomAccessNotice(response.data?.message || 'Saved.');
     } catch (error) {
       setErrorMessage(error.response?.data?.message || 'Room hours access could not be changed right now.');
+    }
+  }
+
+  // Super Admin: switch an account between Faculty and Staff.
+  async function changeUserRole(user) {
+    const nextRole = user.role === 'faculty' ? 'staff' : 'faculty';
+    const nextLabel = nextRole === 'faculty' ? 'Faculty' : 'Staff';
+    const currentLabel = user.role === 'faculty' ? 'Faculty' : 'Staff';
+    const password = await confirmAction({
+      title: `Change ${user.name || 'this user'} to ${nextLabel}?`,
+      message: `${user.name || 'This user'} moves from ${currentLabel} to ${nextLabel}. Their profile, schedules, fingerprints, RFID cards and logs stay the same.${
+        user.role === 'staff' && roomAccess.allowed.has(Number(user.id)) ? ' Room hours access is for staff only, so it is removed.' : ''
+      }`,
+      confirmLabel: `Change to ${nextLabel}`,
+      returnPassword: true,
+    });
+    if (!password) return;
+    setIsRoleChangingUserId(user.id);
+    setErrorMessage('');
+    try {
+      const response = await axiosClient.post('/api/user.php', {
+        action: 'change_role', id: Number(user.id), role: nextRole, actor_id: currentUser?.id, password,
+      });
+      setRoleChangeNotice(response.data?.message || `Changed to ${nextLabel}.`);
+      await reloadUsers();
+      if (user.role === 'staff' && currentUser?.id) {
+        axiosClient.get('/api/door_control.php', { params: { view: 'room_access', actor_id: currentUser.id } })
+          .then((roomResponse) => applyRoomAccess(roomResponse.data))
+          .catch(() => {});
+      }
+    } catch (error) {
+      setErrorMessage(error.response?.data?.message || 'The role could not be changed right now.');
+    } finally {
+      setIsRoleChangingUserId(null);
     }
   }
   const roleFilterMenuRef = useRef(null);
@@ -2305,6 +2342,15 @@ export default function ManageUsers({ user: currentUser } = {}) {
                               hidden: user.role !== 'admin' || !roomAccess.canEdit,
                             },
                             {
+                              label: isRoleChangingUserId === user.id
+                                ? 'Changing role...'
+                                : user.role === 'faculty' ? 'Change to Staff' : 'Change to Faculty',
+                              icon: UserCog,
+                              onClick: () => changeUserRole(user),
+                              disabled: isRoleChangingUserId === user.id,
+                              hidden: currentUser?.role !== 'super_admin' || !['faculty', 'staff'].includes(user.role),
+                            },
+                            {
                               label: 'Roles & Privileges',
                               icon: Shield,
                               onClick: () => openPrivilegesModal(user),
@@ -3565,6 +3611,7 @@ export default function ManageUsers({ user: currentUser } = {}) {
     />
     <DeleteRequestToast message={deleteNotice} title="Delete request" onClose={() => setDeleteNotice('')} />
     <DeleteRequestToast message={roomAccessNotice} title="Room hours" onClose={() => setRoomAccessNotice('')} />
+    <DeleteRequestToast message={roleChangeNotice} title="Role changed" onClose={() => setRoleChangeNotice('')} />
     <ErrorNoticeModal
       open={Boolean(errorMessage)}
       message={errorMessage}

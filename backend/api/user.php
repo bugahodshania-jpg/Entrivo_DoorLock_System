@@ -1534,6 +1534,27 @@ try {
             exit;
         }
 
+        if (($input['action'] ?? '') === 'change_role') {
+            require_once dirname(__DIR__) . '/services/UserRoleChangeService.php';
+            $userId = filter_var($input['id'] ?? null, FILTER_VALIDATE_INT);
+            if (!$userId) {
+                http_response_code(422);
+                echo json_encode(['message' => 'A valid user id is required.']);
+                exit;
+            }
+            $result = (new UserRoleChangeService($pdo))->change(
+                $userId,
+                (string) ($input['role'] ?? ''),
+                (int) (filter_var($input['actor_id'] ?? null, FILTER_VALIDATE_INT) ?: 0),
+                is_string($input['password'] ?? null) ? $input['password'] : ''
+            );
+            echo json_encode([
+                'message' => $result['name'] . ' is now ' . ucfirst($result['to']) . '.',
+                'user' => fetchUserById($pdo, $userId),
+            ]);
+            exit;
+        }
+
         if (($input['action'] ?? '') === 'set_block_status') {
             $userId = filter_var($input['id'] ?? null, FILTER_VALIDATE_INT);
             $actorId = filter_var($input['actor_id'] ?? null, FILTER_VALIDATE_INT) ?: null;
