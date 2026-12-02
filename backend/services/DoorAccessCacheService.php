@@ -256,7 +256,8 @@ final class DoorAccessCacheService
                         ];
                     }
                 }
-                if ($person['role'] === self::ROLE_CODES['staff'] && isset($room['staff'][$userId])) {
+                // Room hours only for staff without work hours (work hours replace them).
+                if ($person['role'] === self::ROLE_CODES['staff'] && isset($room['staff'][$userId]) && !isset($room['work'][$userId])) {
                     for ($day = 0; $day < $days; $day++) {
                         $date = $today->modify("+$day day")->format('Y-m-d');
                         $roomWindows[] = [

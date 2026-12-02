@@ -749,7 +749,7 @@ export default function ManageUsers({ user: currentUser } = {}) {
     const password = await confirmAction({
       title: chosen.length ? `Save work hours for ${workHoursUser.name}?` : `Clear the work hours of ${workHoursUser.name}?`,
       message: chosen.length
-        ? `${workHoursUser.name} will be able to enter during these hours without a schedule, online and offline. Outside them they still need a schedule or an approved override.`
+        ? `${workHoursUser.name} will be able to enter during these hours without a schedule, online and offline. On days off and outside them they need a schedule or an approved override (work hours replace the staff room hours).`
         : `${workHoursUser.name} will need a schedule or an approved override to enter.`,
       confirmLabel: chosen.length ? 'Save Work Hours' : 'Clear Work Hours',
       danger: !chosen.length,
@@ -2670,10 +2670,13 @@ export default function ManageUsers({ user: currentUser } = {}) {
                       <div className="manage-users-room-row">
                         <div>
                           <strong>
-                            Room hours:{roomAccess.allowed.has(Number(viewUser.id)) ? 'Allowed' : 'Not allowed'}
+                            Room hours:{' '}{roomAccess.allowed.has(Number(viewUser.id)) ? 'Allowed' : 'Not allowed'}
+                            {roomAccess.workHours[viewUser.id] && roomAccess.allowed.has(Number(viewUser.id)) ? ' (not used)' : ''}
                           </strong>
                           <p>
-                            {roomAccess.allowed.has(Number(viewUser.id)) && !roomAccess.enabled
+                            {roomAccess.workHours[viewUser.id] && roomAccess.allowed.has(Number(viewUser.id))
+                              ? 'Not used while work hours are set: work hours replace the room hours for this staff member.'
+                              : roomAccess.allowed.has(Number(viewUser.id)) && !roomAccess.enabled
                               ? 'The staff room hours are turned off in Settings, so a schedule or override is needed until they are turned on again.'
                               : roomAccess.allowed.has(Number(viewUser.id))
                               ? `Enters every day from ${roomAccess.label} without a schedule. Outside those hours a schedule or override is needed.`
@@ -3839,7 +3842,7 @@ export default function ManageUsers({ user: currentUser } = {}) {
                     </ul>
                   )}
                   <p className="manage-users-privileges-hint">
-                    During these hours the door lets this staff member in without a schedule, online and offline. Outside them they need a schedule, an approved override, or the staff room hours. They see these hours on their My Schedule page.
+                    During these hours the door lets this staff member in without a schedule, online and offline. Work hours replace the staff room hours for this person: on days off and outside these hours they need a schedule or an approved override. They see these hours on their My Work Schedule page.
                   </p>
                 </section>
                 {workHoursError ? (

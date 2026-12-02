@@ -31,8 +31,8 @@ final class ScheduleAccessPolicy
      * by the caller first):
      *  - faculty / staff: a current approved REGULAR or OVERRIDE schedule.
      *    Staff may also enter during their own weekly work hours
-     *    (StaffWorkHours), and staff a Super Admin allowed (StaffRoomAccess)
-     *    during the room's daily hours, without a schedule.
+     *    (StaffWorkHours); staff without work hours that a Super Admin
+     *    allowed (StaffRoomAccess) during the room's daily hours.
      *  - student: a current approved OVERRIDE schedule only; a regular
      *    schedule or a registered credential alone never opens the room.
      *  - admin / super_admin: permanent override, no schedule needed. A
@@ -70,7 +70,10 @@ final class ScheduleAccessPolicy
             return $schedule;
         }
         // Staff: their own weekly work hours set by a Super Admin, no schedule needed.
-        $work = StaffWorkHours::evaluate($this->pdo, $userId, $role, $now);
+        // Once set, they replace the shared room hours for that person, so a
+        // day off or a time outside them needs a schedule or an override.
+        $hasWorkHours = $role === 'staff' && StaffWorkHours::forUser($this->pdo, $userId) !== [];
+        $work = $hasWorkHours ? StaffWorkHours::evaluate($this->pdo, $userId, $role, $now) : null;
         if ($work !== null && $work['granted']) {
             return [
                 'time_end' => $work['time_end'],
@@ -83,7 +86,7 @@ final class ScheduleAccessPolicy
             ];
         }
         // Staff a Super Admin allowed: the room's daily hours, no schedule needed.
-        $room = StaffRoomAccess::evaluate($this->pdo, $userId, $role, $now, $deviceId ?? 1);
+        $room = $hasWorkHours ? null : StaffRoomAccess::evaluate($this->pdo, $userId, $role, $now, $deviceId ?? 1);
         if ($room !== null && $room['granted']) {
             return [
                 'time_end' => $room['time_end'],
@@ -95,7 +98,9 @@ final class ScheduleAccessPolicy
                 'schedule_kind' => 'room_hours',
             ];
         }
-        if ($work !== null && $schedule['reason'] === 'no_schedule') {
+        if ($hasWorkHours && $work === null && $schedule['reason'] === 'no_schedule') {
+            $schedule['message'] = 'Today is your day off. You need a schedule or an approved override to enter.';
+        } elseif ($work !== null && $schedule['reason'] === 'no_schedule') {
             // Outside today's work hours: say whether they have not started or have ended.
             $schedule['reason'] = $work['reason'];
             $schedule['message'] = $work['reason'] === 'schedule_not_started'

@@ -51,6 +51,8 @@ function shiftDate(dateStr, days) {
 export function StaffWeekStrip({ staffHours, schedules = [], href = '/user/my-schedule' }) {
   if (!staffHours) return null;
   const today = getManilaDateStamp();
+  // Work hours replace the room hours, so room hours show only without them.
+  const hasWorkHours = (staffHours.workHours || []).some((item) => item.start && item.end);
   const monday = shiftDate(today, 1 - isoWeekday(today));
   const counts = new Map();
   schedules.forEach((schedule) => {
@@ -65,7 +67,7 @@ export function StaffWeekStrip({ staffHours, schedules = [], href = '/user/my-sc
       weekday: new Date(`${dateStr}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short' }),
       dayNumber: Number(dateStr.slice(8, 10)),
       work: workHoursOn(staffHours, dateStr),
-      room: staffHours.roomHours?.allowed && staffHours.roomHours?.enabled ? staffHours.roomHours.label : '',
+      room: !hasWorkHours && staffHours.roomHours?.allowed && staffHours.roomHours?.enabled ? staffHours.roomHours.label : '',
       schedules: counts.get(dateStr) || 0,
       isToday: dateStr === today,
       isPast: dateStr < today,
@@ -117,7 +119,7 @@ export default function StaffWorkHoursCard({ staffHours, compact = false }) {
   // Allowed in the shared staff room hours, and they are switched on.
   const roomOpen = Boolean(room?.allowed && room?.enabled);
   const intro = hasHours
-    ? 'Set by a Super Admin. The door lets you in during these hours without a schedule.'
+    ? 'Set by a Super Admin. The door lets you in during these hours without a schedule. On days off and outside these hours you need a schedule or an approved override.'
     : roomOpen
       ? `No personal work hours set yet. You can still enter every day during the staff room hours (${room.label}) without a schedule. Outside them you need a schedule or an approved override.`
       : 'No work hours set yet. Until a Super Admin sets them, you need a schedule or an approved override to enter.';
@@ -156,12 +158,10 @@ export default function StaffWorkHoursCard({ staffHours, compact = false }) {
         </ul>
       ) : null}
 
-      {room?.allowed && (hasHours || !roomOpen) ? (
+      {room?.allowed && !hasHours && !roomOpen ? (
         <p className="staff-work-hours-room">
           <DoorOpen size={14} aria-hidden="true" />
-          {room.enabled
-            ? `You can also enter during the staff room hours (${room.label}) every day.`
-            : 'You are allowed in the staff room hours, but they are turned off right now.'}
+          You are allowed in the staff room hours, but they are turned off right now.
         </p>
       ) : null}
     </section>

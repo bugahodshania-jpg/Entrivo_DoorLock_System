@@ -6,8 +6,9 @@ require_once __DIR__ . '/../config/connection.php';
  * Staff work hours: each staff member's own weekly hours (one window per
  * weekday, e.g. Mon-Fri 08:00-17:00), set by a Super Admin. During them the
  * door lets that staff member in without a schedule, online and offline (the
- * door's saved copy lists them as regular windows). Outside them they need a
- * schedule, an approved override, or the shared staff room hours.
+ * door's saved copy lists them as regular windows). Once set, they replace
+ * the shared staff room hours for that person: outside them (and on days off)
+ * they need a schedule or an approved override.
  *
  * Days are ISO weekdays: 1 = Monday ... 7 = Sunday.
  */
