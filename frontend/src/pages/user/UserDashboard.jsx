@@ -7,6 +7,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import axiosClient from '../../api/axiosClient';
 import AccessTrendChart from '../../components/AccessTrendChart';
+import StaffWorkHoursCard from '../../components/StaffWorkHoursCard';
 import '../../styles/superAdmin/dashboard.css';
 import '../../styles/user/userPortal.css';
 
@@ -28,6 +29,9 @@ export default function UserDashboard({ user }) {
   const [todaySchedules, setTodaySchedules] = useState([]);
   const [pendingOverrides, setPendingOverrides] = useState([]);
   const [recentAccessLogs, setRecentAccessLogs] = useState([]);
+  // Staff only: today's work hours (null for faculty).
+  const [staffHours, setStaffHours] = useState(null);
+  const isStaff = user?.role === 'staff';
   const [chartRange, setChartRange] = useState('week');
   const [isLoading, setIsLoading] = useState(true);
 
@@ -61,6 +65,7 @@ export default function UserDashboard({ user }) {
         setTodaySchedules(response.data.todaySchedules || []);
         setPendingOverrides(response.data.pendingOverrides || []);
         setRecentAccessLogs((response.data.recentAccessLogs || []).slice(0, 5));
+        setStaffHours(response.data.staffHours || null);
         hasLoaded = true;
       } catch {
         // A failed background refresh keeps the last data on screen.
@@ -126,7 +131,7 @@ export default function UserDashboard({ user }) {
       : 'Your granted and denied access over the last 7 days';
 
   return (
-    <main className="admin-dashboard user-portal-page" aria-label="Faculty and staff dashboard">
+    <main className="admin-dashboard user-portal-page" aria-label={isStaff ? 'Staff dashboard' : 'Faculty dashboard'}>
       <section className="dashboard-summary-grid" aria-label="Access summary">
         <div className="dashboard-summary-compact">
           <article className="dashboard-summary-card dashboard-summary-card-featured">
@@ -211,10 +216,16 @@ export default function UserDashboard({ user }) {
             <aside className="dashboard-schedule-card" aria-label="Active schedule today">
               <div className="dashboard-panel-header">
                 <div>
-                  <h2>Active Schedule Today</h2>
-                  <p>Your approved schedule in progress right now. Updates every minute.</p>
+                  <h2>{isStaff ? 'Today at Work' : 'Active Schedule Today'}</h2>
+                  <p>
+                    {isStaff
+                      ? 'Your work hours and any approved schedule in progress right now. Updates every minute.'
+                      : 'Your approved schedule in progress right now. Updates every minute.'}
+                  </p>
                 </div>
               </div>
+
+              {isStaff ? <StaffWorkHoursCard staffHours={staffHours} compact /> : null}
 
               <div className="dashboard-schedule-list">
                 {activeSchedulesNow.length ? (

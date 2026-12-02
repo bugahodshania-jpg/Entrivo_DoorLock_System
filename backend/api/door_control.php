@@ -17,6 +17,7 @@ try {
         $result = match ($_GET['view'] ?? '') {
             'room_access' => $service->roomAccess($_GET),
             'emergency_card' => $service->emergencyCard($_GET),
+            'work_hours' => $service->workHours($_GET),
             default => $service->history($_GET),
         };
         echo json_encode($result, JSON_THROW_ON_ERROR);
@@ -34,6 +35,7 @@ try {
         'room_hours' => $service->setRoomHours($input),
         'staff_room_access' => $service->setStaffRoomAccess($input),
         'admin_door_access' => $service->setAdminDoorAccess($input),
+        'staff_work_hours' => $service->setWorkHours($input),
         'emergency_card' => $service->setEmergencyCard($input),
         default => $service->sendCommand($input),
     };

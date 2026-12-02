@@ -24,6 +24,7 @@ import PortalToast from '../../components/PortalToast';
 import { formatDateInManila, getManilaDateStamp } from '../../utils/dateTime';
 import { buildTablePdf, downloadFile } from '../../utils/exportFiles';
 import ScheduleKindBadges from '../../components/ScheduleKindBadges';
+import StaffWorkHoursCard, { workHoursOn } from '../../components/StaffWorkHoursCard';
 import ScheduleDayTable, { ScheduleDayRow } from '../../components/ScheduleDayTable';
 import {
   buildCalendarPdf,
@@ -168,14 +169,14 @@ function toCalendarEntry(schedule, dateKey, selfName) {
     scheduleDate: dateKey,
     scheduleKind: getScheduleKind(schedule),
     window: schedule.time || '',
-    ownerName: schedule.isMine ? selfName : schedule.ownerName || 'Other faculty',
+    ownerName: schedule.isMine ? selfName : schedule.ownerName || 'Other user',
   };
 }
 
 function UserCalendarEvent({ schedule }) {
   const ownerLabel = schedule.isMine
     ? 'You'
-    : schedule.ownerName || 'Other faculty';
+    : schedule.ownerName || 'Other user';
 
   return (
     <div
@@ -195,6 +196,9 @@ export default function MySchedule({ user }) {
   const statusFilterMenuRef = useRef(null);
   const [schedules, setSchedules] = useState([]);
   const [calendarSchedules, setCalendarSchedules] = useState([]);
+  // Staff only: their weekly work hours and room hours access (null for faculty).
+  const [staffHours, setStaffHours] = useState(null);
+  const isStaff = user?.role === 'staff';
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
   const [viewFilter, setViewFilter] = useState('today');
@@ -243,6 +247,7 @@ export default function MySchedule({ user }) {
 
         setSchedules(response.data.schedules || []);
         setCalendarSchedules(response.data.calendarSchedules || []);
+        setStaffHours(response.data.staffHours || null);
         setErrorMessage('');
       } catch {
         if (isActive && version === requestVersion) {
@@ -797,7 +802,7 @@ export default function MySchedule({ user }) {
     const weekSchedules = getExportableSchedules(isInDisplayedWeek);
     const pdf = buildWeeklyPdf({
       title: `Weekly Schedule: ${weekRangeLabel}`,
-      note: 'Approved regular and override schedules, including other faculty occupancy.',
+      note: 'Approved regular and override schedules, including room use by other users.',
       days: weekDays.map((day) => ({
         ...day,
         entries: weekSchedules.filter((schedule) => schedule.scheduleDate === day.dateStr),
@@ -829,7 +834,7 @@ export default function MySchedule({ user }) {
     });
     const pdf = buildCalendarPdf({
       title: `${monthNames[calMonth]} ${calYear}`,
-      note: 'Approved regular and override schedules, including other faculty occupancy.',
+      note: 'Approved regular and override schedules, including room use by other users.',
       dayHeaders,
       cells,
     });
@@ -866,7 +871,11 @@ export default function MySchedule({ user }) {
           <div className="dashboard-panel-header">
             <div>
               <span>My Schedule</span>
-              <p>Your assigned schedules. Request an override for temporary access.</p>
+              <p>
+                {isStaff
+                  ? 'Your work hours and assigned schedules. Request an override for access outside them.'
+                  : 'Your assigned schedules. Request an override for temporary access.'}
+              </p>
             </div>
             <div className="schedules-header-actions">
               <button type="button" className="dashboard-export-button" onClick={() => setExportTarget('table')}>
@@ -883,6 +892,8 @@ export default function MySchedule({ user }) {
               </button>
             </div>
           </div>
+
+          {isStaff ? <StaffWorkHoursCard staffHours={staffHours} /> : null}
 
           {overrideNotice ? (
             <PortalToast
@@ -1311,13 +1322,18 @@ export default function MySchedule({ user }) {
                     </span>
                   ) : null}
                 </div>
+                {isStaff && workHoursOn(staffHours, focusedCell.dateStr) ? (
+                  <p className="staff-work-hours-day-note">
+                    Your work hours: {workHoursOn(staffHours, focusedCell.dateStr).label}
+                  </p>
+                ) : null}
                 {focusedCell.entries.length > 0 ? (
                   <ScheduleDayTable>
                     {focusedCell.entries.map((schedule) => (
                       <ScheduleDayRow
                         key={schedule.id}
                         schedule={schedule}
-                        name={schedule.isMine ? 'You' : schedule.ownerName || 'Other faculty'}
+                        name={schedule.isMine ? 'You' : schedule.ownerName || 'Other user'}
                         dateLabel={
                           schedule.scheduleDateLabel
                           || schedule.dateLabel
@@ -1377,6 +1393,14 @@ export default function MySchedule({ user }) {
                           <span className="schedules-calendar-today-mark">
                             <span className="schedules-calendar-today-dot" aria-hidden="true" />
                             Today
+                          </span>
+                        ) : null}
+                        {isStaff && workHoursOn(staffHours, cell.dateStr) ? (
+                          <span
+                            className="staff-work-hours-chip"
+                            title={`Work hours: ${workHoursOn(staffHours, cell.dateStr).label}`}
+                          >
+                            {isCalendarExpanded ? `Work ${workHoursOn(staffHours, cell.dateStr).label}` : 'Work'}
                           </span>
                         ) : null}
                         {!isCalendarExpanded && cell.entries.length > 0 ? (

@@ -9,8 +9,8 @@ require_once __DIR__ . '/ActivityLogService.php';
  * faculty_info and staff_info have the same columns, so the profile row moves
  * as is (employee ID, name, contact, department, position, address, photo).
  * Everything keyed by users.id stays: schedules, fingerprints, RFID cards,
- * access logs, password and sign-in state. Staff room hours are staff-only,
- * so they are removed when a staff member becomes faculty.
+ * access logs, password and sign-in state. Staff room hours and work hours
+ * are staff-only, so they are removed when a staff member becomes faculty.
  */
 final class UserRoleChangeService
 {
@@ -78,6 +78,8 @@ final class UserRoleChangeService
             $this->pdo->prepare('UPDATE users SET role = ? WHERE id = ?')->execute([$newRole, $userId]);
             if ($oldRole === 'staff') {
                 $this->pdo->prepare('DELETE FROM staff_room_access WHERE user_id = ?')->execute([$userId]);
+                require_once __DIR__ . '/StaffWorkHours.php';
+                StaffWorkHours::clear($this->pdo, $userId);
             }
             $this->pdo->commit();
         } catch (Throwable $error) {

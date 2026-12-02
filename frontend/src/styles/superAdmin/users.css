@@ -912,6 +912,22 @@
   width: max-content;
 }
 .manage-users-room-card .manage-users-room-row { align-items: center; display: flex; gap: 12px; justify-content: space-between; padding: 10px 12px 12px; }
+.manage-users-room-card .manage-users-room-row + .manage-users-room-row { border-top: 1px solid #e6eeea; }
+
+/* Staff work hours editor */
+.manage-users-work-hours-head { align-items: center; display: flex; gap: 10px; justify-content: space-between; }
+.manage-users-work-hours-head h3 { flex: 1; }
+.manage-users-work-hours-head .manage-users-room-button { margin-right: 12px; }
+.manage-users-work-hours-list { display: grid; gap: 6px; list-style: none; margin: 0; padding: 10px 12px; }
+.manage-users-work-hours-list li { align-items: center; border: 1px solid #e3ebe6; border-radius: 4px; display: flex; gap: 12px; justify-content: space-between; min-height: 42px; padding: 6px 10px; }
+.manage-users-work-hours-list li.is-on { background: #f4fbf7; border-color: #cfe5d8; }
+.manage-users-work-hours-day { align-items: center; cursor: pointer; display: inline-flex; font-size: 13px; font-weight: 600; gap: 8px; color: #10251d; }
+.manage-users-work-hours-times { align-items: center; display: inline-flex; gap: 6px; font-size: 12px; color: #5c6b76; }
+.manage-users-work-hours-times input { border: 1px solid #cfdcd5; border-radius: 3px; font: inherit; color: #10251d; padding: 4px 6px; }
+.manage-users-work-hours-off { color: #8a958f; font-size: 12px; }
+@media (max-width: 640px) {
+  .manage-users-work-hours-list li { align-items: flex-start; flex-direction: column; }
+}
 .manage-users-room-card .manage-users-room-row strong { color: #10251d; font-size: 13px; }
 .manage-users-room-card .manage-users-room-row p { color: #4f5f58; font-size: 12px; line-height: 1.45; margin: 3px 0 0; }
 .manage-users-room-button {

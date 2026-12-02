@@ -1,0 +1,116 @@
+/* Staff work hours card (My Schedule and the staff dashboard) */
+.staff-work-hours {
+  background: #ffffff;
+  border: 1px solid #e3ebe6;
+  border-left: 3px solid #0c4b2d;
+  border-radius: 5px;
+  display: grid;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 14px 16px;
+}
+
+.staff-work-hours-head { align-items: center; display: flex; gap: 12px; }
+.staff-work-hours-head > div { flex: 1; min-width: 0; }
+.staff-work-hours-head h3 { color: #10251d; font-size: 15px; font-weight: 700; margin: 0; }
+.staff-work-hours-head p { color: #5c6b76; font-size: 12.5px; line-height: 1.45; margin: 2px 0 0; }
+
+.staff-work-hours-icon {
+  align-items: center;
+  background: #e3f1e9;
+  border-radius: 4px;
+  color: #0c4b2d;
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 36px;
+  justify-content: center;
+  width: 36px;
+}
+
+.staff-work-hours-status {
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 11px;
+  white-space: nowrap;
+}
+.staff-work-hours-status.is-on { background: #e3f1e9; color: #0c4b2d; }
+.staff-work-hours-status.is-upcoming { background: #e8f0fb; color: #1f4e8c; }
+.staff-work-hours-status.is-ended,
+.staff-work-hours-status.is-off { background: #f1f3f2; color: #4b544f; }
+
+.staff-work-hours-week {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.staff-work-hours-week li {
+  background: #f4fbf7;
+  border: 1px solid #cfe5d8;
+  border-radius: 4px;
+  display: grid;
+  gap: 3px;
+  padding: 8px 9px;
+  position: relative;
+}
+.staff-work-hours-week li > span { color: #5c6b76; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.staff-work-hours-week li > strong { color: #10251d; font-size: 12px; font-weight: 600; line-height: 1.35; }
+.staff-work-hours-week li.is-off { background: #f7f8f7; border-color: #e6e9e7; }
+.staff-work-hours-week li.is-off > strong { color: #8a958f; font-weight: 500; }
+.staff-work-hours-week li.is-today { border-color: #0c4b2d; box-shadow: inset 0 0 0 1px #0c4b2d; }
+.staff-work-hours-week li > em {
+  color: #0c4b2d;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  position: absolute;
+  right: 8px;
+  top: 7px;
+}
+
+.staff-work-hours-today { align-items: baseline; display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; }
+.staff-work-hours-today strong { color: #5c6b76; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
+.staff-work-hours-today span { color: #10251d; font-size: 14px; font-weight: 700; }
+.staff-work-hours-today small { color: #5c6b76; flex-basis: 100%; font-size: 12px; }
+
+.staff-work-hours-room {
+  align-items: center;
+  border-top: 1px solid #e6eeea;
+  color: #4f5f58;
+  display: flex;
+  font-size: 12.5px;
+  gap: 6px;
+  margin: 0;
+  padding-top: 10px;
+}
+
+/* Work hours marker on My Schedule calendar days */
+.staff-work-hours-chip {
+  align-items: center;
+  background: #e3f1e9;
+  border-radius: 3px;
+  color: #0c4b2d;
+  display: inline-flex;
+  font-size: 10.5px;
+  font-weight: 700;
+  gap: 3px;
+  line-height: 1.2;
+  margin-top: 3px;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 2px 5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.staff-work-hours-day-note { color: #0c4b2d; font-size: 12.5px; font-weight: 600; margin: 4px 0 8px; }
+
+@media (max-width: 900px) {
+  .staff-work-hours-week { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .staff-work-hours-head { align-items: flex-start; flex-wrap: wrap; }
+  .staff-work-hours-week { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

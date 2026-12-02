@@ -53,6 +53,13 @@ const navSections = [
 ];
 
 // Students only monitor their own access, so their portal is a small subset.
+// Staff: the same pages, with My Schedule named for their work hours.
+const STAFF_SCHEDULE_LABEL = 'My Work Schedule';
+const staffNavSections = navSections.map((section) => ({
+  ...section,
+  links: section.links.map((link) => (link.href === '/user/my-schedule' ? { ...link, label: STAFF_SCHEDULE_LABEL } : link)),
+}));
+
 const studentNavSections = [
   {
     heading: 'Overview',
@@ -157,13 +164,15 @@ export default function UserLayout({ children, user, onLogout }) {
   const profileDrawerRef = useRef(null);
   const sidebarProfileRef = useRef(null);
   const isStudent = user?.role === 'student';
-  const portalNavSections = isStudent ? studentNavSections : navSections;
+  const isStaff = user?.role === 'staff';
+  const portalNavSections = isStudent ? studentNavSections : isStaff ? staffNavSections : navSections;
   const homeHref = isStudent ? '/student/dashboard' : '/user/dashboard';
   const accountHref = isStudent ? '/student/profile' : '/user/my-account';
   const currentPage = portalNavSections
     .flatMap((section) => section.links)
     .find((link) => link.href === window.location.pathname);
-  const headerTitle = pageTitles[window.location.pathname] || currentPage?.label || 'Dashboard';
+  const headerTitle = (isStaff && window.location.pathname === '/user/my-schedule' ? STAFF_SCHEDULE_LABEL : null)
+    || pageTitles[window.location.pathname] || currentPage?.label || 'Dashboard';
   const headerDate = formatDateInManila(now, {
     month: 'long',
     day: 'numeric',
@@ -178,7 +187,7 @@ export default function UserLayout({ children, user, onLogout }) {
   const fullName = [user?.first_name, user?.middle_name, user?.last_name, user?.extension_name]
     .filter(Boolean)
     .join(' ');
-  const displayName = fullName || user?.username || (isStudent ? 'Student' : 'Faculty / Staff');
+  const displayName = fullName || user?.username || (isStudent ? 'Student' : isStaff ? 'Staff' : 'Faculty');
   const profilePhoto = headerProfilePhoto(user);
   const profileInitial = (displayName.trim().charAt(0) || 'U').toUpperCase();
 
@@ -235,7 +244,7 @@ export default function UserLayout({ children, user, onLogout }) {
       ) : null}
       <aside
         className="super-admin-sidebar"
-        aria-label={isStudent ? "Student navigation" : "Faculty and staff navigation"}
+        aria-label={isStudent ? 'Student navigation' : isStaff ? 'Staff navigation' : 'Faculty navigation'}
         aria-hidden={isCompact && !isMobileNavOpen}
         inert={isCompact && !isMobileNavOpen ? true : undefined}
       >

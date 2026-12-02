@@ -6,6 +6,7 @@ require_once __DIR__ . '/ScheduleAccessPolicy.php';
 require_once __DIR__ . '/DirectFingerprintAccessService.php';
 require_once __DIR__ . '/EmergencyCards.php';
 require_once __DIR__ . '/StaffRoomAccess.php';
+require_once __DIR__ . '/StaffWorkHours.php';
 
 /**
  * The door's offline schedule copy. While online, the door controller keeps
@@ -16,7 +17,8 @@ require_once __DIR__ . '/StaffRoomAccess.php';
  *    check (active card or confirmed active fingerprint, active and set-up
  *    account, a door role);
  *  - faculty / staff: approved regular and override windows; staff a Super
- *    Admin allowed also get the room hours of each day (as regular windows,
+ *    Admin allowed also get the room hours of each day, and staff their own
+ *    weekly work hours (both as regular windows,
  *    listed after their schedules so a running schedule's end is used first);
  *  - students: approved override windows only;
  *  - admin / super_admin, and emergency cards: any time (no windows),
@@ -92,6 +94,8 @@ final class DoorAccessCacheService
         $room = [
             'staff' => $hours['enabled'] ? array_flip(StaffRoomAccess::allowedUserIds($this->pdo)) : [],
             'hours' => $hours,
+            // Each staff member's own weekly work hours (day 1-7 => window).
+            'work' => StaffWorkHours::forUsers($this->pdo, array_keys($people)),
         ];
 
         // Fewer days when a large school would not fit the controller's copy.
@@ -239,6 +243,19 @@ final class DoorAccessCacheService
                 // Regular before override at the same start (regular has priority).
                 usort($windows, static fn ($a, $b) => [$a[0], $a[2], $a[1]] <=> [$b[0], $b[2], $b[1]]);
                 $roomWindows = [];
+                // Staff work hours, then the shared room hours: regular windows after their schedules.
+                if ($person['role'] === self::ROLE_CODES['staff'] && isset($room['work'][$userId])) {
+                    for ($day = 0; $day < $days; $day++) {
+                        $date = $today->modify("+$day day");
+                        $window = $room['work'][$userId][(int) $date->format('N')] ?? null;
+                        if ($window === null) continue;
+                        $roomWindows[] = [
+                            (new DateTimeImmutable($date->format('Y-m-d') . ' ' . $window['start'], $zone))->getTimestamp(),
+                            (new DateTimeImmutable($date->format('Y-m-d') . ' ' . $window['end'], $zone))->getTimestamp(),
+                            self::KIND_REGULAR,
+                        ];
+                    }
+                }
                 if ($person['role'] === self::ROLE_CODES['staff'] && isset($room['staff'][$userId])) {
                     for ($day = 0; $day < $days; $day++) {
                         $date = $today->modify("+$day day")->format('Y-m-d');

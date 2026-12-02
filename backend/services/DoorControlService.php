@@ -4,6 +4,7 @@ require_once __DIR__ . '/../config/connection.php';
 require_once __DIR__ . '/DoorStatusService.php';
 require_once __DIR__ . '/ActivityLogService.php';
 require_once __DIR__ . '/StaffRoomAccess.php';
+require_once __DIR__ . '/StaffWorkHours.php';
 require_once __DIR__ . '/AdminDoorAccess.php';
 require_once __DIR__ . '/EmergencyCards.php';
 
@@ -268,6 +269,8 @@ final class DoorControlService
                 'enabled' => $hours['enabled'],
             ],
             'allowed_user_ids' => StaffRoomAccess::allowedUserIds($this->pdo),
+            // Each staff member's own weekly work hours, as a one-line summary.
+            'work_hours' => array_map(static fn (array $days) => StaffWorkHours::summary($days), StaffWorkHours::forUsers($this->pdo)),
             // Admins who need a schedule to enter (the rest enter any time).
             'admin_schedule_required_ids' => AdminDoorAccess::scheduleRequiredUserIds($this->pdo),
             'can_edit' => $actor['role'] === 'super_admin',
@@ -337,6 +340,62 @@ final class DoorControlService
         return ['success' => true, 'message' => $allowed
             ? $name . ' can now enter during the room hours without a schedule.'
             : $name . ' now needs a schedule again to enter.'] + $this->roomAccess($input);
+    }
+
+    /** A staff member's weekly work hours (GET ?view=work_hours&actor_id=&user_id=). Admins can view. */
+    public function workHours(array $input): array
+    {
+        $actor = $this->viewer($input, 'Only an administrator can view staff work hours.');
+        $userId = filter_var($input['user_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($userId === false) {
+            throw new DoorStatusException('Choose a staff member.', 422);
+        }
+        return ['success' => true, 'user_id' => $userId, 'can_edit' => $actor['role'] === 'super_admin']
+            + StaffWorkHours::describe(StaffWorkHours::forUser($this->pdo, $userId));
+    }
+
+    /**
+     * Super Admin: set a staff member's weekly work hours (user_id, days:
+     * [{day: 1-7, start: "08:00", end: "17:00"}], [] clears them).
+     */
+    public function setWorkHours(array $input): array
+    {
+        $actor = $this->authorizedActor($input, ['super_admin']);
+        $userId = filter_var($input['user_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $list = $input['days'] ?? null;
+        if ($userId === false || !is_array($list)) {
+            throw new DoorStatusException('Choose a staff member and their work hours.', 422);
+        }
+        $query = $this->pdo->prepare('SELECT id, role, username FROM users WHERE id = ?');
+        $query->execute([$userId]);
+        $person = $query->fetch(PDO::FETCH_ASSOC);
+        if (!$person || $person['role'] !== 'staff') {
+            throw new DoorStatusException('Work hours are only for staff accounts.', 422);
+        }
+        $days = [];
+        foreach ($list as $item) {
+            $day = is_array($item) ? filter_var($item['day'] ?? null, FILTER_VALIDATE_INT) : false;
+            if ($day === false || !isset(StaffWorkHours::DAY_NAMES[$day]) || isset($days[$day])) {
+                throw new DoorStatusException('Each work day must be listed once (Monday to Sunday).', 422);
+            }
+            $start = $this->timeInput($item['start'] ?? null);
+            $end = $this->timeInput($item['end'] ?? null);
+            if ($start === null || $end === null || $end <= $start) {
+                throw new DoorStatusException(StaffWorkHours::DAY_NAMES[$day] . ': choose a start time before the end time.', 422);
+            }
+            $days[$day] = ['start' => $start, 'end' => $end];
+        }
+        ksort($days);
+        StaffWorkHours::save($this->pdo, (int) $userId, $days, $actor['id']);
+        $name = $this->personName((int) $userId) ?? (string) $person['username'];
+        $summary = StaffWorkHours::summary($days);
+        (new ActivityLogService($this->pdo))->record($actor['id'], 'Update',
+            $summary === '' ? 'Cleared the work hours of ' . $name . '.' : 'Set the work hours of ' . $name . ' to ' . $summary . '.',
+            'Success', (int) $userId, 'door', (string) $this->deviceId($input));
+        return ['success' => true, 'user_id' => (int) $userId, 'message' => $summary === ''
+            ? $name . ' has no work hours now and needs a schedule to enter.'
+            : $name . ' can now enter during their work hours: ' . $summary . '.']
+            + StaffWorkHours::describe($days);
     }
 
     /** Super Admin: whether an Admin enters any time or needs a schedule (user_id, any_time). */
@@ -601,7 +660,7 @@ final class DoorControlService
                 ? 'Only an administrator can change door scheduling.'
                 : (($input['action'] ?? '') === 'emergency_card'
                     ? 'Only a Super Admin can change the emergency card.'
-                : (in_array($input['action'] ?? '', ['room_hours', 'staff_room_access', 'admin_door_access'], true)
+                : (in_array($input['action'] ?? '', ['room_hours', 'staff_room_access', 'admin_door_access', 'staff_work_hours'], true)
                     ? 'Only a Super Admin can change who enters the room without a schedule.'
                     : 'Only a Super Admin can lock or unlock the door remotely.'))), 403);
         }
@@ -610,6 +669,7 @@ final class DoorControlService
                 'schedule_mode' => 'change door scheduling',
                 'room_hours' => 'change the staff room hours',
                 'staff_room_access' => 'change staff room access',
+                'staff_work_hours' => 'change staff work hours',
                 'admin_door_access' => 'change an Admin door access setting',
                 'emergency_card' => 'change the emergency card',
                 'lock' => 'remotely lock the door',

@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/ScheduleStatusService.php';
 require_once __DIR__ . '/StaffRoomAccess.php';
+require_once __DIR__ . '/StaffWorkHours.php';
 require_once __DIR__ . '/AdminDoorAccess.php';
 
 /**
@@ -29,8 +30,9 @@ final class ScheduleAccessPolicy
      * Door ENTRY rule by role (the credential and active account are checked
      * by the caller first):
      *  - faculty / staff: a current approved REGULAR or OVERRIDE schedule.
-     *    Staff a Super Admin allowed (StaffRoomAccess) may also enter during
-     *    the room's daily hours without a schedule.
+     *    Staff may also enter during their own weekly work hours
+     *    (StaffWorkHours), and staff a Super Admin allowed (StaffRoomAccess)
+     *    during the room's daily hours, without a schedule.
      *  - student: a current approved OVERRIDE schedule only; a regular
      *    schedule or a registered credential alone never opens the room.
      *  - admin / super_admin: permanent override, no schedule needed. A
@@ -67,6 +69,19 @@ final class ScheduleAccessPolicy
         if ($schedule['granted']) {
             return $schedule;
         }
+        // Staff: their own weekly work hours set by a Super Admin, no schedule needed.
+        $work = StaffWorkHours::evaluate($this->pdo, $userId, $role, $now);
+        if ($work !== null && $work['granted']) {
+            return [
+                'time_end' => $work['time_end'],
+                'granted' => true,
+                'reason' => 'access_granted',
+                'message' => 'Access granted: staff work hours (until ' . StaffWorkHours::label($work['time_end']) . ').',
+                'schedule_id' => null,
+                'override_id' => null,
+                'schedule_kind' => 'work_hours',
+            ];
+        }
         // Staff a Super Admin allowed: the room's daily hours, no schedule needed.
         $room = StaffRoomAccess::evaluate($this->pdo, $userId, $role, $now, $deviceId ?? 1);
         if ($room !== null && $room['granted']) {
@@ -80,7 +95,12 @@ final class ScheduleAccessPolicy
                 'schedule_kind' => 'room_hours',
             ];
         }
-        if ($room !== null && $schedule['reason'] === 'no_schedule') {
+        if ($work !== null && $schedule['reason'] === 'no_schedule') {
+            // Outside today's work hours: say whether they have not started or have ended.
+            $schedule['reason'] = $work['reason'];
+            $schedule['message'] = $work['reason'] === 'schedule_not_started'
+                ? 'Your work hours have not started yet.' : 'Your work hours have ended for today.';
+        } elseif ($room !== null && $schedule['reason'] === 'no_schedule') {
             // Outside the room hours: say whether they have not started or have ended.
             $schedule['reason'] = $room['reason'];
             $schedule['message'] = $room['reason'] === 'schedule_not_started'

@@ -107,6 +107,30 @@ const PORTAL_STUDENT_ACTIONS = [
     'POST' => ['verify_current_password', 'change_password', 'update_security_questions'],
 ];
 
+/**
+ * Staff only: their weekly work hours and whether they may enter during the
+ * shared staff room hours. Null for faculty and students.
+ */
+function portalStaffHours(PDO $pdo, array $user): ?array
+{
+    if (($user['role'] ?? '') !== 'staff') return null;
+    require_once dirname(__DIR__) . '/services/StaffWorkHours.php';
+    require_once dirname(__DIR__) . '/services/StaffRoomAccess.php';
+    $work = StaffWorkHours::describe(StaffWorkHours::forUser($pdo, (int) $user['id']));
+    $today = (int) (new DateTimeImmutable('now', new DateTimeZone('Asia/Manila')))->format('N');
+    $room = StaffRoomAccess::hours($pdo);
+    return [
+        'workHours' => $work['days'],
+        'workHoursSummary' => $work['summary'],
+        'today' => $today,
+        'roomHours' => [
+            'allowed' => StaffRoomAccess::isAllowed($pdo, (int) $user['id']),
+            'enabled' => $room['enabled'],
+            'label' => StaffRoomAccess::label($room['start']) . ' – ' . StaffRoomAccess::label($room['end']),
+        ],
+    ];
+}
+
 function portalStudentMayUse(string $method, string $action): bool
 {
     return in_array($action, PORTAL_STUDENT_ACTIONS[$method] ?? [], true);
@@ -1290,6 +1314,7 @@ try {
             echo json_encode([
                 'message' => 'Dashboard loaded.',
                 ...portalDashboard($pdo, $userId),
+                'staffHours' => portalStaffHours($pdo, $user),
             ]);
             exit;
         }
@@ -1358,6 +1383,7 @@ try {
                 'message' => 'Schedules loaded.',
                 'schedules' => portalSchedules($pdo, $userId),
                 'calendarSchedules' => $calendarSchedules,
+                'staffHours' => portalStaffHours($pdo, $user),
             ]);
             exit;
         }
