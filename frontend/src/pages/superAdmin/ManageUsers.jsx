@@ -636,6 +636,12 @@ function validateEditForm(form) {
   return errors;
 }
 
+// Roles an account can be switched between in the Change Role modal.
+const ROLE_CHANGE_OPTIONS = [
+  { value: 'faculty', label: 'Faculty', description: 'Teaching account. Enters the room with an approved schedule or override.' },
+  { value: 'staff', label: 'Staff', description: 'Non-teaching account. Enters with a schedule or override, or during room hours if a Super Admin allows it.' },
+];
+
 const DOOR_ACCESS_OPTIONS = [
   {
     anyTime: true,
@@ -656,7 +662,6 @@ export default function ManageUsers({ user: currentUser } = {}) {
   const [roomAccess, setRoomAccess] = useState({ label: '6:00 AM – 9:00 PM', enabled: true, allowed: new Set(), adminNeedsSchedule: new Set(), canEdit: false });
   const [roomAccessNotice, setRoomAccessNotice] = useState('');
   const [roleChangeNotice, setRoleChangeNotice] = useState('');
-  const [isRoleChangingUserId, setIsRoleChangingUserId] = useState(null);
 
   function applyRoomAccess(data) {
     if (!data?.hours) return;
@@ -754,37 +759,62 @@ export default function ManageUsers({ user: currentUser } = {}) {
     }
   }
 
-  // Super Admin: switch an account between Faculty and Staff.
-  async function changeUserRole(user) {
-    const nextRole = user.role === 'faculty' ? 'staff' : 'faculty';
-    const nextLabel = nextRole === 'faculty' ? 'Faculty' : 'Staff';
-    const currentLabel = user.role === 'faculty' ? 'Faculty' : 'Staff';
+  // Super Admin: Change Role modal (switches an account between Faculty and Staff).
+  const [roleChangeUser, setRoleChangeUser] = useState(null);
+  const [roleChangeChoice, setRoleChangeChoice] = useState('');
+  const [roleChangeError, setRoleChangeError] = useState('');
+  const [isRoleChangeSaving, setIsRoleChangeSaving] = useState(false);
+
+  function openRoleChangeModal(user) {
+    if (!user?.id || !ROLE_CHANGE_OPTIONS.some((option) => option.value === user.role)) return;
+    setRoleChangeUser({ id: Number(user.id), name: user.name, role: user.role });
+    setRoleChangeChoice(user.role);
+    setRoleChangeError('');
+  }
+
+  function closeRoleChangeModal({ force = false } = {}) {
+    if (isRoleChangeSaving && !force) return;
+    setRoleChangeUser(null);
+    setRoleChangeError('');
+  }
+
+  async function handleSaveRoleChange(event) {
+    event.preventDefault();
+    if (!roleChangeUser || isRoleChangeSaving) return;
+    if (roleChangeChoice === roleChangeUser.role) {
+      closeRoleChangeModal();
+      return;
+    }
+    const labelOf = (role) => ROLE_CHANGE_OPTIONS.find((option) => option.value === role)?.label || role;
+    const nextLabel = labelOf(roleChangeChoice);
+    const losesRoomHours = roleChangeUser.role === 'staff' && roomAccess.allowed.has(roleChangeUser.id);
     const password = await confirmAction({
-      title: `Change ${user.name || 'this user'} to ${nextLabel}?`,
-      message: `${user.name || 'This user'} moves from ${currentLabel} to ${nextLabel}. Their profile, schedules, fingerprints, RFID cards and logs stay the same.${
-        user.role === 'staff' && roomAccess.allowed.has(Number(user.id)) ? ' Room hours access is for staff only, so it is removed.' : ''
+      title: `Change role to ${nextLabel}?`,
+      message: `${roleChangeUser.name || 'This user'} will move from ${labelOf(roleChangeUser.role)} to ${nextLabel}. Their profile, schedules, fingerprints, RFID cards and logs stay the same.${
+        losesRoomHours ? ' Room hours access is for staff only, so it will be removed.' : ''
       }`,
-      confirmLabel: `Change to ${nextLabel}`,
+      confirmLabel: 'Change Role',
       returnPassword: true,
     });
     if (!password) return;
-    setIsRoleChangingUserId(user.id);
-    setErrorMessage('');
+    setIsRoleChangeSaving(true);
+    setRoleChangeError('');
     try {
       const response = await axiosClient.post('/api/user.php', {
-        action: 'change_role', id: Number(user.id), role: nextRole, actor_id: currentUser?.id, password,
+        action: 'change_role', id: roleChangeUser.id, role: roleChangeChoice, actor_id: currentUser?.id, password,
       });
-      setRoleChangeNotice(response.data?.message || `Changed to ${nextLabel}.`);
+      setRoleChangeNotice(response.data?.message || `Role changed to ${nextLabel}.`);
+      closeRoleChangeModal({ force: true });
       await reloadUsers();
-      if (user.role === 'staff' && currentUser?.id) {
+      if (losesRoomHours && currentUser?.id) {
         axiosClient.get('/api/door_control.php', { params: { view: 'room_access', actor_id: currentUser.id } })
           .then((roomResponse) => applyRoomAccess(roomResponse.data))
           .catch(() => {});
       }
     } catch (error) {
-      setErrorMessage(error.response?.data?.message || 'The role could not be changed right now.');
+      setRoleChangeError(error.response?.data?.message || 'The role could not be changed right now.');
     } finally {
-      setIsRoleChangingUserId(null);
+      setIsRoleChangeSaving(false);
     }
   }
   const roleFilterMenuRef = useRef(null);
@@ -2342,12 +2372,10 @@ export default function ManageUsers({ user: currentUser } = {}) {
                               hidden: user.role !== 'admin' || !roomAccess.canEdit,
                             },
                             {
-                              label: isRoleChangingUserId === user.id
-                                ? 'Changing role...'
-                                : user.role === 'faculty' ? 'Change to Staff' : 'Change to Faculty',
+                              label: 'Change Role',
                               icon: UserCog,
-                              onClick: () => changeUserRole(user),
-                              disabled: isRoleChangingUserId === user.id,
+                              onClick: () => openRoleChangeModal(user),
+                              disabled: isRoleChangeSaving,
                               hidden: currentUser?.role !== 'super_admin' || !['faculty', 'staff'].includes(user.role),
                             },
                             {
@@ -3589,6 +3617,95 @@ export default function ManageUsers({ user: currentUser } = {}) {
                 </button>
                 <button type="submit" className="pending-registration-approve" disabled={isDoorAccessSaving}>
                   {isDoorAccessSaving ? 'Saving...' : 'Save Door Access'}
+                </button>
+              </footer>
+            </form>
+          </div>,
+          document.body,
+        )
+      : null}
+    {roleChangeUser
+      ? createPortal(
+          <div
+            className="pending-registration-review-backdrop"
+            role="presentation"
+            onClick={() => closeRoleChangeModal()}
+          >
+            <form
+              className="pending-registration-review manage-users-privileges-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="manage-user-role-change-title"
+              onClick={(event) => event.stopPropagation()}
+              onSubmit={handleSaveRoleChange}
+            >
+              <header>
+                <div>
+                  <h2 id="manage-user-role-change-title">Change Role</h2>
+                  <p>{`Choose the account role for ${roleChangeUser.name}.`}</p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close change role"
+                  onClick={() => closeRoleChangeModal()}
+                  disabled={isRoleChangeSaving}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </header>
+
+              <div className="pending-registration-review-body manage-users-privileges-body">
+                <section className="manage-users-privileges-list-card">
+                  <h3>Role</h3>
+                  <ul className="manage-users-privileges-list" role="radiogroup" aria-label="Role">
+                    {ROLE_CHANGE_OPTIONS.map((option) => {
+                      const checked = roleChangeChoice === option.value;
+                      return (
+                        <li key={option.value}>
+                          <label className={checked ? 'is-checked' : undefined}>
+                            <input
+                              type="radio"
+                              name="manage-user-role-change"
+                              checked={checked}
+                              disabled={isRoleChangeSaving}
+                              onChange={() => {
+                                setRoleChangeChoice(option.value);
+                                setRoleChangeError('');
+                              }}
+                            />
+                            <span>
+                              <strong>{option.label}{option.value === roleChangeUser.role ? ' (current)' : ''}</strong>
+                              <small>{option.description}</small>
+                            </span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <p className="manage-users-privileges-hint">
+                    Profile, schedules, fingerprints, RFID cards and logs stay with the account. Needs your password and is recorded in the activity logs.
+                  </p>
+                </section>
+                {roleChangeError ? (
+                  <p className="pending-registration-review-note" role="alert">{roleChangeError}</p>
+                ) : null}
+              </div>
+
+              <footer>
+                <button
+                  type="button"
+                  className="pending-registration-reject"
+                  onClick={() => closeRoleChangeModal()}
+                  disabled={isRoleChangeSaving}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="pending-registration-approve"
+                  disabled={isRoleChangeSaving || roleChangeChoice === roleChangeUser.role}
+                >
+                  {isRoleChangeSaving ? 'Saving...' : 'Save Role'}
                 </button>
               </footer>
             </form>
