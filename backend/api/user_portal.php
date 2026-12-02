@@ -646,6 +646,16 @@ function portalAccessLogs(PDO $pdo, int $userId): array
         : "CASE WHEN schedules.status = 'overridden' THEN 'override' ELSE 'regular' END";
     $offlineSyncedColumn = AccessLogSchema::offlineSyncedSelect($pdo);
 
+    // The door's scheduling mode (auto / on / off) at the time of each log.
+    $scheduleModeColumn = 'NULL';
+    try {
+        require_once dirname(__DIR__) . '/services/ScheduleModeHistory.php';
+        ScheduleModeHistory::ensureSchema($pdo);
+        $scheduleModeColumn = ScheduleModeHistory::modeAtSelect('access_log.access_timestamp');
+    } catch (Throwable $error) {
+        error_log('Portal access logs scheduling mode: ' . $error->getMessage());
+    }
+
     $statement = $pdo->prepare(
         "SELECT
             access_log.log_id,
@@ -656,6 +666,7 @@ function portalAccessLogs(PDO $pdo, int $userId): array
             {$accessTypeColumn} AS access_type,
             access_log.access_status,
             {$offlineSyncedColumn} AS offline_synced_at,
+            {$scheduleModeColumn} AS schedule_mode,
             access_log.schedule_id,
             access_log.override_id,
             {$scheduleKindSelect} AS schedule_kind,
@@ -695,6 +706,8 @@ function portalAccessLogs(PDO $pdo, int $userId): array
                 'status' => $row['access_status'],
                 'offline' => $row['offline_synced_at'] !== null,
                 'offlineSyncedAt' => $row['offline_synced_at'],
+                // Door scheduling mode in effect when this was recorded: auto, on or off.
+                'scheduleMode' => $row['schedule_mode'],
                 'scheduleId' => $row['schedule_id'] !== null ? (int) $row['schedule_id'] : null,
                 'overrideId' => $row['override_id'] !== null ? (int) $row['override_id'] : null,
                 'scheduleKind' => $row['schedule_id'] !== null || $row['override_id'] !== null

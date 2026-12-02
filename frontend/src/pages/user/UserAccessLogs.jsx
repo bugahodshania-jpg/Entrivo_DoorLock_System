@@ -6,6 +6,7 @@ import useLiveAccessLogs from '../../hooks/useLiveAccessLogs';
 import { getManilaDateStamp } from '../../utils/dateTime';
 import { buildExportNote, exportTable } from '../../utils/exportFiles';
 import OfflineLogTag from '../../components/OfflineLogTag';
+import ScheduleModeTag, { SCHEDULE_MODE_INFO, scheduleModeLabel } from '../../components/ScheduleModeTag';
 import '../../styles/superAdmin/dashboard.css';
 import '../../styles/superAdmin/users.css';
 import '../../styles/superAdmin/accessLogs.css';
@@ -21,7 +22,7 @@ const statusFilterOptions = [
 export default function UserAccessLogs({ user }) {
   // Students have no door schedules, so their table skips the schedule columns.
   const showSchedule = user?.role !== 'student';
-  const columnCount = showSchedule ? 7 : 5;
+  const columnCount = showSchedule ? 8 : 6;
   const rowsPerPage = 10;
   const todayDateStamp = getManilaDateStamp();
   const statusFilterMenuRef = useRef(null);
@@ -83,7 +84,7 @@ export default function UserAccessLogs({ user }) {
         return true;
       }
 
-      return [log.method, log.accessType, log.status, log.scheduleKindLabel, log.scheduleWindow, log.time, log.date, log.offline ? 'offline' : '']
+      return [log.method, log.accessType, log.status, log.scheduleKindLabel, log.scheduleWindow, log.time, log.date, log.offline ? 'offline' : '', scheduleModeLabel(log.scheduleMode)]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(normalizedSearchQuery));
     });
@@ -121,11 +122,11 @@ export default function UserAccessLogs({ user }) {
     setIsExportModalOpen(false);
     exportTable(format, {
       headers: showSchedule
-        ? ['Date', 'Time', 'Method', 'Access Type', 'Schedule Type', 'Schedule', 'Status']
-        : ['Date', 'Time', 'Method', 'Access Type', 'Status'],
+        ? ['Date', 'Time', 'Method', 'Access Type', 'Schedule Type', 'Schedule', 'Scheduling Mode', 'Status']
+        : ['Date', 'Time', 'Method', 'Access Type', 'Scheduling Mode', 'Status'],
       rows: visibleLogs.map((log) => (showSchedule
-        ? [log.date, log.time, log.method, log.accessType, log.scheduleKindLabel || '—', log.scheduleWindow || '—', log.status]
-        : [log.date, log.time, log.method, log.accessType, log.status])),
+        ? [log.date, log.time, log.method, log.accessType, log.scheduleKindLabel || '—', log.scheduleWindow || '—', SCHEDULE_MODE_INFO[log.scheduleMode]?.label || '—', log.status]
+        : [log.date, log.time, log.method, log.accessType, SCHEDULE_MODE_INFO[log.scheduleMode]?.label || '—', log.status])),
       fileBaseName: `my_access_logs_${getManilaDateStamp()}`,
       pdf: {
         title: 'My Access Logs',
@@ -306,6 +307,7 @@ export default function UserAccessLogs({ user }) {
                 <th>Access Type</th>
                 {showSchedule ? <th>Type</th> : null}
                 {showSchedule ? <th>Schedule</th> : null}
+                <th>Scheduling</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -337,6 +339,7 @@ export default function UserAccessLogs({ user }) {
                     </td>
                     ) : null}
                     {showSchedule ? <td>{log.scheduleWindow || '—'}</td> : null}
+                    <td>{SCHEDULE_MODE_INFO[log.scheduleMode] ? <ScheduleModeTag mode={log.scheduleMode} compact /> : '—'}</td>
                     <td>
                       <span className={`dashboard-log-status dashboard-log-status-${log.status}`}>
                         {log.status}

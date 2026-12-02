@@ -11,13 +11,14 @@ export function scheduleModeLabel(mode) {
   return SCHEDULE_MODE_INFO[mode] ? `Scheduling ${SCHEDULE_MODE_INFO[mode].label}` : '';
 }
 
-export default function ScheduleModeTag({ mode }) {
+// compact: just On / Auto / Off, for a column already headed Scheduling.
+export default function ScheduleModeTag({ mode, compact = false }) {
   const info = SCHEDULE_MODE_INFO[mode];
   if (!info) return null;
   return (
     <span className={`access-log-mode-tag is-${mode}`} title={info.hint}>
       <CalendarClock size={11} aria-hidden="true" />
-      Scheduling {info.label}
+      {compact ? info.label : `Scheduling ${info.label}`}
     </span>
   );
 }

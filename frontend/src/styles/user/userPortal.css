@@ -92,17 +92,23 @@
   width: 11%;
 }
 
-/* Schedule window */
+/* Schedule window (faculty / staff) or Status (students) */
 .user-portal-page.access-logs-page .dashboard-recent-table.user-access-logs-table th:nth-child(6),
 .user-portal-page.access-logs-page .dashboard-recent-table.user-access-logs-table td:nth-child(6) {
-  width: 26%;
+  width: 19%;
   white-space: normal;
   word-break: break-word;
 }
 
-/* Status */
+/* Scheduling mode (faculty / staff) */
 .user-portal-page.access-logs-page .dashboard-recent-table.user-access-logs-table th:nth-child(7),
 .user-portal-page.access-logs-page .dashboard-recent-table.user-access-logs-table td:nth-child(7) {
+  width: 10%;
+}
+
+/* Status (faculty / staff) */
+.user-portal-page.access-logs-page .dashboard-recent-table.user-access-logs-table th:nth-child(8),
+.user-portal-page.access-logs-page .dashboard-recent-table.user-access-logs-table td:nth-child(8) {
   width: 10%;
 }
 
