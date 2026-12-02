@@ -2,8 +2,9 @@
 
 /**
  * How a granted door access happened, for the live Access Status modal:
- * the schedule kind it used, an administrator's permanent override, or the
- * emergency card. Read from what the access log already stores.
+ * the schedule kind it used, an administrator's permanent override, the
+ * emergency card, or an Override Access Card (card + fingerprint). Read from
+ * what the access log already stores.
  */
 final class AccessEventType
 {
@@ -13,6 +14,7 @@ final class AccessEventType
         'admin_override' => 'Admin permanent override',
         'super_admin_override' => 'Super Admin permanent override',
         'emergency_card' => 'Emergency card',
+        'override_card' => 'Override Access Card',
         'exit' => 'Exit',
         'no_schedule' => 'No schedule',
     ];
@@ -34,6 +36,8 @@ final class AccessEventType
                 || strtolower(trim((string) ($row['schedule_status'] ?? ''))) === 'overridden';
             return $isOverride ? 'override' : 'regular';
         }
+        // Card + fingerprint: logged as Override with the card's UID.
+        if (($row['method_access'] ?? '') === 'Override' && trim((string) ($row['rfid_uid'] ?? '')) !== '') return 'override_card';
         $role = (string) ($row['user_role'] ?? '');
         if ($role === 'super_admin') return 'super_admin_override';
         if ($role === 'admin') return 'admin_override';

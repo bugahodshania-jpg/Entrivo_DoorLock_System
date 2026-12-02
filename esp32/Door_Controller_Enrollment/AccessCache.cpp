@@ -180,6 +180,28 @@ namespace {
         return answer;
     }
 
+    // The copy is usable at this moment (saved, inside its days, clock known).
+    bool usableAt(uint32_t &now) {
+        if (!header.valid || activeSlot > 1) return false;
+        now = offlineNow();
+        return now >= header.validFrom && now < header.validUntil;
+    }
+
+    // Calls visit(record) for each credential record until it returns true.
+    // False when the flash could not be read.
+    template <typename Visit>
+    bool forEachCredential(Visit visit) {
+        for (uint32_t index = 0; index < header.credentials;) {
+            const uint32_t batch = min<uint32_t>(sizeof(chunk) / RECORD_BYTES, header.credentials - index);
+            if (!readAt(activeSlot, header.credentialsOffset() + index * RECORD_BYTES, chunk, batch * RECORD_BYTES)) return false;
+            for (uint32_t i = 0; i < batch; ++i) {
+                if (visit(chunk + i * RECORD_BYTES)) return true;
+            }
+            index += batch;
+        }
+        return true;
+    }
+
     String dateText(uint32_t epoch) {
         // Asia/Manila (UTC+8, no daylight saving) for the Serial Monitor.
         const time_t local = static_cast<time_t>(epoch) + 8 * 3600;
@@ -231,6 +253,55 @@ OfflineAnswer checkOfflineCard(const String &uid) {
     uint8_t bytes[5] = {};
     if (!parseUid(uid.c_str(), uid.length(), bytes)) return OfflineAnswer{};
     return check(TYPE_CARD, 0, bytes);
+}
+
+bool isOfflineOverrideCard(const String &uid) {
+    uint8_t bytes[5] = {};
+    uint32_t now = 0;
+    if (!parseUid(uid.c_str(), uid.length(), bytes) || !usableAt(now)) return false;
+    bool listed = false;
+    forEachCredential([&](const uint8_t *record) {
+        listed = credentialMatches(record, TYPE_OVERRIDE_CARD, 0, bytes);
+        return listed;
+    });
+    return listed;
+}
+
+OfflineAnswer checkOfflineOverride(const String &uid, uint16_t slot) {
+    OfflineAnswer answer{};
+    uint8_t bytes[5] = {};
+    uint32_t now = 0;
+    if (slot == 0 || !parseUid(uid.c_str(), uid.length(), bytes) || !usableAt(now)) return answer;
+
+    // Who the finger belongs to (its person record).
+    long fingerPerson = -1;
+    if (!forEachCredential([&](const uint8_t *record) {
+            if (!credentialMatches(record, TYPE_FINGER, slot, nullptr)) return false;
+            fingerPerson = credentialPerson(record);
+            return true;
+        })) return answer;
+    answer.result = OfflineCheck::NotListed;
+    if (fingerPerson < 0 || fingerPerson >= header.people) return answer;
+    uint8_t raw[RECORD_BYTES];
+    if (!readAt(activeSlot, header.peopleOffset() + static_cast<uint32_t>(fingerPerson) * RECORD_BYTES, raw, sizeof(raw))) return OfflineAnswer{};
+    const Person person = parsePerson(raw);
+
+    // Whether the card allows that person (any faculty / staff, or on its list).
+    bool cardListed = false;
+    bool allowed = false;
+    if (!forEachCredential([&](const uint8_t *record) {
+            if (!credentialMatches(record, TYPE_OVERRIDE_CARD, 0, bytes)) return false;
+            cardListed = true;
+            allowed = overrideCardAllows(record, static_cast<uint16_t>(fingerPerson));
+            return allowed;
+        })) return OfflineAnswer{};
+    if (!cardListed) return answer;
+    answer.userId = person.userId;
+    answer.decision.granted = allowed && isOverrideHolder(person.role);
+    answer.decision.reason = answer.decision.granted ? Reason::Granted : Reason::NoSchedule;
+    answer.decision.kind = answer.decision.granted ? Kind::PermanentOverride : Kind::None;
+    answer.result = answer.decision.granted ? OfflineCheck::Granted : OfflineCheck::Denied;
+    return answer;
 }
 
 bool accessCacheUsableNow() {

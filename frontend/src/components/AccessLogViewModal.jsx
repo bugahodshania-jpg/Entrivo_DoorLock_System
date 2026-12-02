@@ -48,7 +48,8 @@ export default function AccessLogViewModal({ log, onClose }) {
   }, [log, onClose]);
 
   if (!log) return null;
-  const isRfid = String(log.method || '').toLowerCase() === 'rfid';
+  const methodKey = String(log.method || '').toLowerCase();
+  const isRfid = methodKey === 'rfid' || (methodKey === 'override' && Boolean(log.rfidUid));
   const status = String(log.status || '').toLowerCase();
   const groups = [
     {
@@ -60,6 +61,7 @@ export default function AccessLogViewModal({ log, onClose }) {
           ['Matched slot', log.matchedSlot ?? 'Not recorded'],
           ['Confidence', log.matchConfidence ?? 'Not recorded'],
         ] : []),
+        ...(log.overrideCard ? [['Override Card', log.overrideCard]] : []),
         ...(isRfid ? [['RFID UID', log.rfidUid || 'Not recorded']] : []),
         ['Status', <span className={`dashboard-log-status access-logs-status-${status}`}>
           {displayLabel(log.status) || 'Not recorded'}

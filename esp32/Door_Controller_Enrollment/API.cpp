@@ -575,6 +575,9 @@ namespace
         decision->userId = response["user_id"].is<uint32_t>() ? response["user_id"].as<uint32_t>() : 0;
         decision->scheduleEndEpoch = response["schedule_end_epoch"].is<uint32_t>() ? response["schedule_end_epoch"].as<uint32_t>() : 0;
         decision->emergencyCard = response["emergency_card"] | false;
+        decision->overrideCard = response["override_card"] | false;
+        decision->fingerprintWindowSeconds = response["fingerprint_window_seconds"] | 0;
+        decision->cardName = String(response["card_name"] | "");
     }
 
     // No usable decision came back. A request the backend called malformed is
@@ -586,7 +589,7 @@ namespace
 }
 
 bool authorizeMatchedFingerprint(uint16_t matchedSlot, String &message, bool isExit, bool *exitOnly, DoorDecision *decision,
-    uint32_t unlockedByUserId, bool *backendUnreachable, const char *eventId)
+    uint32_t unlockedByUserId, bool *backendUnreachable, const char *eventId, const char *overrideCardUid)
 {
     if (decision) *decision = DoorDecision{};
     if (backendUnreachable) *backendUnreachable = false;
@@ -611,6 +614,7 @@ bool authorizeMatchedFingerprint(uint16_t matchedSlot, String &message, bool isE
     payload["direction"] = isExit ? "exit" : "entry";
     if (isExit && unlockedByUserId != 0) payload["unlocked_by_user_id"] = unlockedByUserId;
     if (eventId) payload["event_id"] = eventId;
+    if (!isExit && overrideCardUid && overrideCardUid[0]) payload["override_card_uid"] = overrideCardUid;
     DynamicJsonDocument response(JSON_BUFFER_SIZE);
     const bool answered = postJson("/api/door/verify_access.php", payload, response, nullptr, isExit);
     // A refusal is an HTTP 200 with access_granted=false, so read the reason either way.
@@ -671,7 +675,11 @@ bool uploadOfflineExit(const char *eventId, const char *rfidUid, uint16_t slot, 
     payload["offline_exit"] = true;
     payload["method"] = slot ? "fingerprint" : "rfid";
     payload["enrollment_device_id"] = ENROLLMENT_DEVICE_ID;
-    if (slot) payload["matched_slot"] = slot;
+    if (slot) {
+        payload["matched_slot"] = slot;
+        // Card + finger: an Override Access Card entry.
+        if (rfidUid && rfidUid[0]) payload["override_card_uid"] = rfidUid;
+    }
     else {
         payload["rfid_uid"] = rfidUid;
         flagLocalEmergencyCard(payload, rfidUid);
@@ -764,6 +772,20 @@ bool checkPendingDirectImport()
         SerialLog::step("Import result could not be confirmed. Retrying the same job while the door stays locked.");
     }
     return true;
+}
+
+void reportOverrideCardFailure(const String &cardUid, bool timedOut)
+{
+    if (isFingerprintWorkPending()) return;
+    DynamicJsonDocument payload(256);
+    payload["method"] = "fingerprint";
+    payload["enrollment_device_id"] = ENROLLMENT_DEVICE_ID;
+    payload["override_card_uid"] = cardUid;
+    payload["override_failure"] = timedOut ? "timeout" : "not_recognized";
+    payload["direction"] = "entry";
+    DynamicJsonDocument response(JSON_BUFFER_SIZE);
+    // The backend answers access_granted=false; only the log entry matters.
+    postJson("/api/door/verify_access.php", payload, response);
 }
 
 void reportUnrecognizedFingerprint(bool isExit)

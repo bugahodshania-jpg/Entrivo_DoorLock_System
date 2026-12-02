@@ -24,6 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 
 require_once dirname(__DIR__) . '/config/connection.php';
 require_once dirname(__DIR__) . '/services/EmergencyCards.php';
+require_once dirname(__DIR__) . '/services/OverrideAccessCards.php';
 require_once dirname(__DIR__) . '/services/AccessLogSchema.php';
 
 $limit = filter_input(INPUT_GET, 'limit', FILTER_VALIDATE_INT, [
@@ -56,7 +57,7 @@ try {
         ? 'access_log.access_type'
         : "'IN'";
     $rfidUidColumn = $pdo->query("SHOW COLUMNS FROM access_log LIKE 'rfid_uid'")->fetch()
-        ? "CASE WHEN access_log.method_access = 'RFID' THEN NULLIF(access_log.rfid_uid, '') ELSE NULL END"
+        ? "CASE WHEN access_log.method_access IN ('RFID', 'Override') THEN NULLIF(access_log.rfid_uid, '') ELSE NULL END"
         : 'NULL';
     $slotColumn = $pdo->query("SHOW COLUMNS FROM access_log LIKE 'matched_slot'")->fetch()
         ? 'access_log.matched_slot'
@@ -131,7 +132,7 @@ try {
     $statement->execute();
 
     $accessLogs = array_map(
-        static function ($log) {
+        static function ($log) use ($pdo) {
             $scheduleWindow = null;
 
             if ($log['schedule_id'] !== null) {
@@ -152,7 +153,9 @@ try {
             'date' => $log['access_date'],
             'time' => $log['access_time'],
             // A card with no account: its emergency card name, when it is one.
-            'userName' => $log['user_name'] === 'Unknown User' ? (EmergencyCards::nameFor($log['rfid_uid']) ?? 'Unknown User') : $log['user_name'],
+            'userName' => $log['user_name'] === 'Unknown User'
+                ? (EmergencyCards::nameFor($log['rfid_uid']) ?? OverrideAccessCards::nameFor($pdo, $log['rfid_uid']) ?? 'Unknown User')
+                : $log['user_name'],
             'userEmail' => $log['user_email'] ?: '',
             'userRole' => $log['user_role'] ?: '',
             'userIdentifier' => $log['user_identifier'],
@@ -160,6 +163,9 @@ try {
             'scheduleWindow' => $scheduleWindow,
             'method' => $log['method_access'],
             'rfidUid' => $log['rfid_uid'],
+            // Card + fingerprint entries: the Override Access Card that was used.
+            'overrideCard' => $log['method_access'] === 'Override' && $log['rfid_uid'] !== null
+                ? (OverrideAccessCards::nameFor($pdo, $log['rfid_uid']) ?? OverrideAccessCards::DEFAULT_NAME) : null,
             'accessType' => $log['access_type'],
             'matchedSlot' => $log['matched_slot'] !== null ? (int) $log['matched_slot'] : null,
             'matchConfidence' => $log['match_confidence'] !== null ? (int) $log['match_confidence'] : null,

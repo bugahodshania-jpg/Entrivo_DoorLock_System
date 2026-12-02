@@ -7,6 +7,8 @@ require_once __DIR__ . '/DirectFingerprintImportSchema.php';
 require_once __DIR__ . '/FingerprintTemplateFormat.php';
 require_once __DIR__ . '/FingerprintEnrollmentVerification.php';
 require_once __DIR__ . '/DoorEventLog.php';
+require_once __DIR__ . '/AccessLogSchema.php';
+require_once __DIR__ . '/OverrideAccessCards.php';
 require_once __DIR__ . '/../utils/agent_debug_log.php';
 
 /** Online authorization for a sensor that both enrolls and scans its own slots. */
@@ -30,7 +32,34 @@ final class DirectFingerprintAccessService
         if (($input['unrecognized'] ?? null) === true) {
             return $this->recordUnrecognized($input, $now);
         }
+        if (is_string($input['override_failure'] ?? null)) {
+            return $this->recordOverrideFailure($input, $now);
+        }
         return $this->verifyWithPolicy($input, $now, false);
+    }
+
+    /**
+     * An Override Access Card was tapped but no usable fingerprint followed:
+     * the time ran out, or the finger was not recognized three times. Nothing
+     * is granted; the attempt is logged by the card's UID (method Override).
+     */
+    private function recordOverrideFailure(array $input, ?DateTimeImmutable $now): array
+    {
+        $now = ($now ?? new DateTimeImmutable('now', new DateTimeZone('Asia/Manila')))->setTimezone(new DateTimeZone('Asia/Manila'));
+        $deviceId = $this->positiveInteger($input['enrollment_device_id'] ?? null);
+        $uid = OverrideAccessCards::normalizeUid($input['override_card_uid'] ?? null);
+        $why = $input['override_failure'];
+        if (!$deviceId || $uid === null || !in_array($why, ['timeout', 'not_recognized'], true)) {
+            return $this->decision(false, 'invalid_request', 'A valid device, override card UID and failure (timeout or not_recognized) are required.', [], false);
+        }
+        AccessLogSchema::ensureRfidUid($this->pdo);
+        $name = OverrideAccessCards::nameFor($this->pdo, $uid) ?? OverrideAccessCards::DEFAULT_NAME;
+        $decision = $why === 'timeout'
+            ? $this->decision(false, 'override_timeout', $name . ': no fingerprint was scanned in time.', ['direction' => 'entry'])
+            : $this->decision(false, 'not_registered', $name . ': the fingerprint was not recognized.', ['direction' => 'entry']);
+        $decision['override_card_uid'] = $uid;
+        $this->recordDecision($decision, $now);
+        return $decision;
     }
 
     /**
@@ -64,6 +93,11 @@ final class DirectFingerprintAccessService
         // Exit only: the user the controller recorded as unlocking the door.
         $unlockedBy = $direction === 'exit' ? $this->positiveInteger($input['unlocked_by_user_id'] ?? null) : false;
         $unlockedByUserId = $unlockedBy === false ? null : (int) $unlockedBy;
+        // Override Access Card entry: the card tapped just before this finger.
+        $rawOverride = $input['override_card_uid'] ?? null;
+        $overrideCardUid = $rawOverride === null || $rawOverride === '' ? null : OverrideAccessCards::normalizeUid($rawOverride);
+        $invalidOverride = $rawOverride !== null && $rawOverride !== '' && ($overrideCardUid === null || $requireSchedule || $direction !== 'entry');
+        if ($overrideCardUid !== null) AccessLogSchema::ensureRfidUid($this->pdo);
         $hasRole = (bool) $this->pdo->query("SHOW COLUMNS FROM users LIKE 'role'")->fetch();
         // #region agent log
         agent_debug_log('A', 'DirectFingerprintAccessService.php:verifyWithPolicy', 'Fingerprint verify request received', [
@@ -82,8 +116,9 @@ final class DirectFingerprintAccessService
         $this->pdo->beginTransaction();
 
         try {
-            $decision = !$validDirection
-                ? $this->decision(false, 'invalid_request', 'Fingerprint direction must be entry or exit.', [], false)
+            $decision = !$validDirection || $invalidOverride
+                ? $this->decision(false, 'invalid_request', $invalidOverride
+                    ? 'An override card UID is only valid with an entry fingerprint.' : 'Fingerprint direction must be entry or exit.', [], false)
                 : (!$deviceId || !$slot || !$validLiveTemplateHash
                 ? $this->decision(false, 'invalid_request', $requireSchedule
                     ? 'A valid enrollment device and matched sensor slot are required.'
@@ -92,7 +127,8 @@ final class DirectFingerprintAccessService
                     // Entry unlocks the door, so it needs a current schedule. A
                     // combined-controller exit only records leaving and arms the
                     // lock on an already-open door, so it is never schedule-gated.
-                    $requireSchedule || $direction !== 'exit', $unlockedByUserId));
+                    $requireSchedule || $direction !== 'exit', $unlockedByUserId, $invalidOverride ? null : $overrideCardUid));
+            if ($overrideCardUid !== null && !$invalidOverride) $decision['override_card_uid'] = $overrideCardUid;
             // A locked-door scan by someone still inside after the schedule
             // ended is granted as an exit only (see authorize).
             $decision['direction'] = !empty($decision['exit_only']) ? 'exit' : ($validDirection ? $direction : 'entry');
@@ -130,7 +166,7 @@ final class DirectFingerprintAccessService
         return filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => $maximum]]);
     }
 
-    private function authorize(int $deviceId, int $slot, DateTimeImmutable $now, bool $requireSchedule, ?string $liveTemplateHash, bool $hasRole, bool $checkSchedule, ?int $unlockedByUserId = null): array
+    private function authorize(int $deviceId, int $slot, DateTimeImmutable $now, bool $requireSchedule, ?string $liveTemplateHash, bool $hasRole, bool $checkSchedule, ?int $unlockedByUserId = null, ?string $overrideCardUid = null): array
     {
         $device = $this->pdo->prepare('SELECT device_type, status FROM fingerprint_devices WHERE device_id = ? FOR SHARE');
         $device->execute([$deviceId]);
@@ -217,6 +253,10 @@ final class DirectFingerprintAccessService
             return $this->decision(false, 'enrollment_incomplete', 'This sensor enrollment is pending, failed, or has not been confirmed by the backend.', $identity);
         }
 
+        if ($overrideCardUid !== null) {
+            return $this->overrideCardDecision($overrideCardUid, $identity, $role, $now);
+        }
+
         $policy = new ScheduleAccessPolicy($this->pdo);
         if (!$checkSchedule) {
             // Combined-controller exit (touch, then fingerprint): this scan is
@@ -256,6 +296,35 @@ final class DirectFingerprintAccessService
             'schedule_kind' => $schedule['schedule_kind'],
             // Lets the door controller plan the 15-minute reminder from the schedule end.
             ...ScheduleAccessPolicy::reminderFields($schedule['time_end'] ?? null, $now),
+        ]);
+    }
+
+    /**
+     * Card + fingerprint: the card must be an active Override Access Card,
+     * and the finger's owner (already checked as an active, set-up account
+     * with a confirmed enrollment) must be faculty or staff that the card
+     * allows. No schedule is needed, whatever the scheduling mode.
+     */
+    private function overrideCardDecision(string $uid, array $identity, ?string $role, DateTimeImmutable $now): array
+    {
+        $card = OverrideAccessCards::find($this->pdo, $uid);
+        $name = $card['name'] ?? OverrideAccessCards::DEFAULT_NAME;
+        $identity = [...$identity, 'override_card' => true, 'card_name' => $name];
+        if ($card === null || !$card['active']) {
+            return $this->decision(false, 'override_card_disabled', $name . ' is not an active override access card.', $identity);
+        }
+        if (!OverrideAccessCards::isHolderRole($role)) {
+            return $this->decision(false, 'override_not_allowed', 'Only faculty and staff can use the override access card.', $identity);
+        }
+        if (!OverrideAccessCards::allows($card, $identity['user_id'])) {
+            return $this->decision(false, 'override_not_allowed', 'This account is not allowed to use ' . $name . '.', $identity);
+        }
+        return $this->decision(true, 'access_granted', 'Override access granted: ' . $identity['username'] . ' verified with ' . $name . '.', [
+            ...$identity,
+            'schedule_id' => null,
+            'override_id' => null,
+            'schedule_kind' => 'override_card',
+            ...ScheduleAccessPolicy::reminderFields(null, $now),
         ]);
     }
 
@@ -387,9 +456,16 @@ final class DirectFingerprintAccessService
         };
         $extraColumn = $this->hasAccessType ? ', access_type' : '';
         $extraValue = $this->hasAccessType ? ', :access_type' : '';
+        // Card + fingerprint entries are logged as Override, with the card's UID.
+        $overrideUid = $decision['override_card_uid'] ?? null;
+        if ($overrideUid !== null) {
+            $extraColumn .= ', rfid_uid';
+            $extraValue .= ', :rfid_uid';
+        }
+        $method = $overrideUid !== null ? 'Override' : 'Fingerprint';
         $log = $this->pdo->prepare(
             "INSERT INTO access_log (user_id, fingerprint_id, schedule_id, override_id, access_timestamp, access_status, denial_reason, method_access{$extraColumn})
-             VALUES (:user_id, :fingerprint_id, :schedule_id, :override_id, :access_timestamp, :access_status, :denial_reason, 'Fingerprint'{$extraValue})"
+             VALUES (:user_id, :fingerprint_id, :schedule_id, :override_id, :access_timestamp, :access_status, :denial_reason, '{$method}'{$extraValue})"
         );
         $values = [
             'user_id' => $decision['user_id'] ?? null,
@@ -401,6 +477,7 @@ final class DirectFingerprintAccessService
             'denial_reason' => $denialReason,
         ];
         if ($this->hasAccessType) $values['access_type'] = ($decision['direction'] ?? '') === 'exit' ? 'OUT' : 'IN';
+        if ($overrideUid !== null) $values['rfid_uid'] = $overrideUid;
         $log->execute($values);
     }
 }

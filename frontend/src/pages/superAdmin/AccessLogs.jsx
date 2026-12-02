@@ -45,7 +45,8 @@ const statusFilterOptions = [
 ];
 
 function getRfidUid(log) {
-  return String(log.method || '').toLowerCase() === 'rfid' ? log.rfidUid || '' : '';
+  const method = String(log.method || '').toLowerCase();
+  return method === 'rfid' || method === 'override' ? log.rfidUid || '' : '';
 }
 
 export default function AccessLogs({ user }) {
@@ -589,7 +590,8 @@ export default function AccessLogs({ user }) {
                       <span>{log.userRole ? log.userRole.replace('_', ' ') : 'No role'}</span>
                     </td>
                     <td>
-                      <strong>{log.method || 'N/A'}</strong>
+                      <strong>{log.overrideCard ? 'Override card + fingerprint' : log.method || 'N/A'}</strong>
+                      {log.overrideCard ? <span>{log.overrideCard}</span> : null}
                       {getRfidUid(log) ? <span>UID: {getRfidUid(log)}</span> : null}
                     </td>
                     <td>

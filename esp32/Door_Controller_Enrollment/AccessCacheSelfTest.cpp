@@ -100,6 +100,17 @@ namespace {
         "Inactive accounts, duplicate cards and unusable slots are not listed.");
     static_assert(!card("XYZ", NOV12_0900).listed, "A malformed UID is never listed.");
 
+    // Override Access Card records (type 3): card for any faculty / staff, or for one person.
+    constexpr uint8_t OVERRIDE_ANY[RECORD_BYTES] = {TYPE_OVERRIDE_CARD, FLAG_ANY_HOLDER, 0, 0, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0, 0, 0};
+    constexpr uint8_t OVERRIDE_ONE[RECORD_BYTES] = {TYPE_OVERRIDE_CARD, 0, 0, 0, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0, 2, 0};
+    constexpr uint8_t OVERRIDE_UID[5] = {0x0A, 0x0B, 0x0C, 0x0D, 0x0E};
+    static_assert(credentialMatches(OVERRIDE_ONE, TYPE_OVERRIDE_CARD, 0, OVERRIDE_UID), "An override card record matches its UID.");
+    static_assert(!credentialMatches(OVERRIDE_ONE, TYPE_CARD, 0, OVERRIDE_UID), "An override card is never a plain card (older firmware skips it).");
+    static_assert(overrideCardAllows(OVERRIDE_ANY, 0) && overrideCardAllows(OVERRIDE_ANY, 7), "Any faculty or staff.");
+    static_assert(overrideCardAllows(OVERRIDE_ONE, 2) && !overrideCardAllows(OVERRIDE_ONE, 1), "Only the listed person.");
+    static_assert(isOverrideHolder(ROLE_FACULTY) && isOverrideHolder(ROLE_STAFF) && !isOverrideHolder(ROLE_STUDENT) && !isOverrideHolder(4),
+        "Faculty and staff only: never students or admins.");
+
     // Scheduling Off: any listed credential. Outside the copy's days: unusable.
     static_assert(finger(7, NOV14_1100, Mode::Off).decision.granted && finger(7, NOV14_1100, Mode::Off).decision.kind == Kind::ScheduleOff, "Off.");
     static_assert(finger(7, NOV11_235959).decision.reason == Reason::OutOfRange && finger(7, NOV20_0000).decision.reason == Reason::OutOfRange,

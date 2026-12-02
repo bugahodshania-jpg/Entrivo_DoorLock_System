@@ -3,6 +3,7 @@
 require_once __DIR__ . '/AccessLogSchema.php';
 require_once __DIR__ . '/DoorEventLog.php';
 require_once __DIR__ . '/ScheduleAccessPolicy.php';
+require_once __DIR__ . '/OverrideAccessCards.php';
 
 /**
  * Entries and exits the door controller allowed while the backend was
@@ -11,6 +12,9 @@ require_once __DIR__ . '/ScheduleAccessPolicy.php';
  * door already opened, so this is a record, not a decision: it is always
  * written as a granted OUT at the time it happened, linked to whoever the
  * card or fingerprint slot belongs to (or to no one for an unknown card).
+ * An Override Access Card entry (card + finger, checked against the saved
+ * copy) carries both: it is logged as method Override with the card's UID
+ * and the finger's owner.
  * Each event_id is written once, even when an upload is retried.
  */
 final class OfflineExitService
@@ -34,6 +38,7 @@ final class OfflineExitService
             || ($method === 'fingerprint' && $slot !== false);
         $direction = $input['direction'] ?? 'exit';
         $isEntry = $direction === 'entry';
+        $overrideUid = $method === 'fingerprint' && $isEntry ? OverrideAccessCards::normalizeUid($input['override_card_uid'] ?? null) : null;
         if ($eventId === null || $deviceId === false || !$validCredential || !in_array($direction, ['entry', 'exit'], true)) {
             return ['success' => false, 'recorded' => false, 'reason' => 'invalid_request',
                 'message' => 'An offline entry or exit needs a 32-hex event_id, the device, and a card UID or sensor slot.'];
@@ -55,7 +60,8 @@ final class OfflineExitService
             $identity = $method === 'rfid' ? $this->cardOwner($uid) : $this->slotOwner((int) $deviceId, (int) $slot);
             $exit = $identity['user_id'] !== null && !$isEntry
                 ? ScheduleAccessPolicy::exitFields((new ScheduleAccessPolicy($this->pdo))->exitContext($identity['user_id'], $at))
-                : ($identity['user_id'] !== null ? $this->entrySchedule($identity['user_id'], $at) : ['schedule_id' => null, 'override_id' => null]);
+                : ($identity['user_id'] !== null && $overrideUid === null
+                    ? $this->entrySchedule($identity['user_id'], $at) : ['schedule_id' => null, 'override_id' => null]);
 
             $extraColumn = $hasAccessType ? ',access_type' : '';
             $extraValue = $hasAccessType ? ($isEntry ? ",'IN'" : ",'OUT'") : '';
@@ -63,9 +69,9 @@ final class OfflineExitService
                 (user_id,card_id,rfid_uid,fingerprint_id,schedule_id,override_id,access_timestamp,access_status,denial_reason,method_access,offline_synced_at{$extraColumn})
                 VALUES (?,?,?,?,?,?,?,'granted',NULL,?,?{$extraValue})")
                 ->execute([
-                    $identity['user_id'], $identity['card_id'], $method === 'rfid' ? $uid : null, $identity['fingerprint_id'],
+                    $identity['user_id'], $identity['card_id'], $method === 'rfid' ? $uid : $overrideUid, $identity['fingerprint_id'],
                     $exit['schedule_id'], $exit['override_id'], $at->format('Y-m-d H:i:s'),
-                    $method === 'rfid' ? 'RFID' : 'Fingerprint',
+                    $overrideUid !== null ? 'Override' : ($method === 'rfid' ? 'RFID' : 'Fingerprint'),
                     $now->format('Y-m-d H:i:s'),
                 ]);
             $logId = (int) $this->pdo->lastInsertId();

@@ -38,6 +38,7 @@ require_once dirname(__DIR__) . '/services/DoorStatusService.php';
 require_once dirname(__DIR__) . '/services/ScheduleAccessPolicy.php';
 require_once dirname(__DIR__) . '/services/FailedAccessStreak.php';
 require_once dirname(__DIR__) . '/services/AccessEventType.php';
+require_once dirname(__DIR__) . '/services/OverrideAccessCards.php';
 require_once dirname(__DIR__) . '/services/CombinedDoorAccessService.php';
 require_once dirname(__DIR__) . '/services/EmergencyCards.php';
 
@@ -148,8 +149,10 @@ try {
     // How each granted access happened (regular, override, admin permanent override, emergency card).
     $emergencyUids = CombinedDoorAccessService::emergencyCardUids();
 
-    $events = array_map(static function (array $row) use ($schedulesFor, $failedStreak, $emergencyUids): array {
+    $events = array_map(static function (array $row) use ($schedulesFor, $failedStreak, $emergencyUids, $pdo): array {
         $userId = $row['user_id'] !== null ? (int) $row['user_id'] : null;
+        $isOverride = $row['method_access'] === 'Override' && ($row['rfid_uid'] ?? '') !== '';
+        $cardName = $isOverride ? (OverrideAccessCards::nameFor($pdo, $row['rfid_uid']) ?? OverrideAccessCards::DEFAULT_NAME) : null;
         return [
             'failedAttempts' => $failedStreak($row),
             'id' => (int) $row['log_id'],
@@ -162,10 +165,12 @@ try {
             'time' => $row['access_time'],
             'userId' => $row['user_id'] !== null ? (int) $row['user_id'] : null,
             // A card with no account: its emergency card name, when it is one.
-            'userName' => $row['user_name'] ?? ($row['method_access'] === 'RFID' ? EmergencyCards::nameFor($row['rfid_uid'] ?? null) : null),
+            'userName' => $row['user_name'] ?? ($row['method_access'] === 'RFID' ? EmergencyCards::nameFor($row['rfid_uid'] ?? null) : $cardName),
             'userRole' => $row['user_role'],
             'userIdentifier' => $row['user_identifier'],
-            'rfidUid' => $row['method_access'] === 'RFID' ? ($row['rfid_uid'] ?: null) : null,
+            'rfidUid' => $row['method_access'] === 'RFID' || $isOverride ? ($row['rfid_uid'] ?: null) : null,
+            // Card + fingerprint: the Override Access Card that was used.
+            'overrideCard' => $cardName,
             'matchedSlot' => $row['matched_slot'] !== null ? (int) $row['matched_slot'] : null,
             'matchConfidence' => $row['match_confidence'] !== null ? (int) $row['match_confidence'] : null,
             'scheduleId' => $row['schedule_id'] !== null ? (int) $row['schedule_id'] : null,

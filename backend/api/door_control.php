@@ -18,6 +18,7 @@ try {
             'room_access' => $service->roomAccess($_GET),
             'emergency_card' => $service->emergencyCard($_GET),
             'work_hours' => $service->workHours($_GET),
+            'override_cards' => $service->overrideCards($_GET),
             default => $service->history($_GET),
         };
         echo json_encode($result, JSON_THROW_ON_ERROR);
@@ -29,7 +30,9 @@ try {
     $service = new DoorControlService();
     // action: "schedule_mode" (mode auto|on|off), "room_hours" (start, end),
     // "staff_room_access" (user_id, allowed), "admin_door_access" (user_id,
-    // any_time), "emergency_card" (uid, name; uid "" removes it), or "lock" / "unlock".
+    // any_time), "emergency_card" (uid, name; uid "" removes it), "override_card"
+    // (card_id?, uid, name, mode, active, user_ids), "override_card_delete"
+    // (card_id), or "lock" / "unlock".
     $result = match ($input['action'] ?? null) {
         'schedule_mode' => $service->setScheduleMode($input),
         'room_hours' => $service->setRoomHours($input),
@@ -37,6 +40,8 @@ try {
         'admin_door_access' => $service->setAdminDoorAccess($input),
         'staff_work_hours' => $service->setWorkHours($input),
         'emergency_card' => $service->setEmergencyCard($input),
+        'override_card' => $service->saveOverrideCard($input),
+        'override_card_delete' => $service->deleteOverrideCard($input),
         default => $service->sendCommand($input),
     };
     echo json_encode($result, JSON_THROW_ON_ERROR);

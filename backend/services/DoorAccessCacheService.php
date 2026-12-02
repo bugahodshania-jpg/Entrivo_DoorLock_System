@@ -7,6 +7,7 @@ require_once __DIR__ . '/DirectFingerprintAccessService.php';
 require_once __DIR__ . '/EmergencyCards.php';
 require_once __DIR__ . '/StaffRoomAccess.php';
 require_once __DIR__ . '/StaffWorkHours.php';
+require_once __DIR__ . '/OverrideAccessCards.php';
 
 /**
  * The door's offline schedule copy. While online, the door controller keeps
@@ -22,7 +23,10 @@ require_once __DIR__ . '/StaffWorkHours.php';
  *    listed after their schedules so a running schedule's end is used first);
  *  - students: approved override windows only;
  *  - admin / super_admin, and emergency cards: any time (no windows),
- *    except Admins a Super Admin set to need a schedule (faculty windows).
+ *    except Admins a Super Admin set to need a schedule (faculty windows);
+ *  - active Override Access Cards: card + finger of faculty or staff, any
+ *    time (type 3 records: one with FLAG_ANY_HOLDER when any faculty or
+ *    staff may use it, else one per allowed person listed here).
  *
  * Binary format 1, little-endian; ESP32 AccessCacheFormat.h reads it.
  *   Header (40 bytes): "ENAC", u16 format, u16 header size, u32 version,
@@ -30,8 +34,9 @@ require_once __DIR__ . '/StaffWorkHours.php';
  *     u16 credentials, u16 windows, u16 0, u32 payload CRC-32, u32 payload size.
  *   People (12 bytes): u32 user_id, u8 role, u8 flags, u16 first window,
  *     u16 window count, u16 0.
- *   Credentials (12 bytes): u8 type (1 finger, 2 card), u8 flags, u16 slot,
- *     5 UID bytes, u8 0, u16 person index.
+ *   Credentials (12 bytes): u8 type (1 finger, 2 card, 3 override card),
+ *     u8 flags, u16 slot, 5 UID bytes, u8 0, u16 person index (an override
+ *     card with FLAG_ANY_HOLDER: 0, not used). Older firmware skips type 3.
  *   Windows (12 bytes): u32 start, u32 end (Unix time), u8 kind
  *     (1 regular, 2 override), 3 zero bytes.
  * valid_from is midnight today in Asia/Manila; the copy covers whole days up
@@ -50,8 +55,10 @@ final class DoorAccessCacheService
 
     public const ROLE_CODES = ['student' => 1, 'faculty' => 2, 'staff' => 3, 'admin' => 4, 'super_admin' => 5];
     public const FLAG_ALWAYS = 1;
+    public const FLAG_ANY_HOLDER = 2;
     public const TYPE_FINGER = 1;
     public const TYPE_CARD = 2;
+    public const TYPE_OVERRIDE_CARD = 3;
     public const KIND_REGULAR = 1;
     public const KIND_OVERRIDE = 2;
 
@@ -177,6 +184,19 @@ final class DoorAccessCacheService
             $people[0] ??= ['role' => 0, 'flags' => self::FLAG_ALWAYS];
             $credentials[] = ['type' => self::TYPE_CARD, 'flags' => self::FLAG_ALWAYS, 'slot' => 0, 'uid' => $uid, 'user_id' => 0];
         }
+        // Override Access Cards: only with a finger of faculty or staff listed above.
+        $holderRoles = [self::ROLE_CODES['faculty'], self::ROLE_CODES['staff']];
+        foreach (OverrideAccessCards::all($this->pdo) as $card) {
+            if (!$card['active'] || isset($byUid[$card['uid']]) || in_array($card['uid'], $emergency, true)) continue;
+            if ($card['mode'] === 'any') {
+                $credentials[] = ['type' => self::TYPE_OVERRIDE_CARD, 'flags' => self::FLAG_ANY_HOLDER, 'slot' => 0, 'uid' => $card['uid'], 'user_id' => null];
+                continue;
+            }
+            foreach ($card['user_ids'] as $userId) {
+                if (!isset($people[$userId]) || !in_array($people[$userId]['role'], $holderRoles, true)) continue;
+                $credentials[] = ['type' => self::TYPE_OVERRIDE_CARD, 'flags' => 0, 'slot' => 0, 'uid' => $card['uid'], 'user_id' => $userId];
+            }
+        }
         ksort($people);
         return [$people, $credentials];
     }
@@ -278,13 +298,16 @@ final class DoorAccessCacheService
             $windowCount += count($windows);
         }
 
-        // Fingers before cards, each by key, so the list is stable.
-        usort($credentials, static fn ($a, $b) => [$a['type'], $a['slot'], $a['uid']] <=> [$b['type'], $b['slot'], $b['uid']]);
+        // Fingers, then cards, then override cards, each by key, so the list is stable.
+        usort($credentials, static fn ($a, $b) => [$a['type'], $a['slot'], $a['uid'], $a['user_id'] ?? -1]
+            <=> [$b['type'], $b['slot'], $b['uid'], $b['user_id'] ?? -1]);
         $credentialBytes = '';
         foreach ($credentials as $credential) {
             $uid = $credential['uid'] === '' ? str_repeat("\0", 5) : hex2bin($credential['uid']);
+            // An override card any faculty or staff may use names no person.
+            $person = $credential['user_id'] === null ? 0 : $index[$credential['user_id']];
             $credentialBytes .= pack('CCv', $credential['type'], $credential['flags'], $credential['slot'])
-                . $uid . "\0" . pack('v', $index[$credential['user_id']]);
+                . $uid . "\0" . pack('v', $person);
         }
         if (count($people) > 65535 || count($credentials) > 65535 || $windowCount > 65535) {
             throw new RuntimeException('Too many people or schedules for the door schedule copy.');

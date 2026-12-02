@@ -6,6 +6,7 @@ require_once __DIR__ . '/ScheduleAccessPolicy.php';
 require_once __DIR__ . '/DoorEventLog.php';
 require_once __DIR__ . '/OfflineExitService.php';
 require_once __DIR__ . '/EmergencyCards.php';
+require_once __DIR__ . '/OverrideAccessCards.php';
 
 /**
  * Door decisions for the combined door/enrollment controller. Entry needs a
@@ -60,6 +61,12 @@ final class CombinedDoorAccessService
         $this->pdo->beginTransaction();
         try {
             $decision = $this->authorizeRfid($input, $hasRole, $now);
+            // An override card tap only starts the fingerprint step: the
+            // fingerprint that follows (or its failure) is what gets logged.
+            if (($decision['reason'] ?? '') === 'fingerprint_required') {
+                $this->pdo->commit();
+                return $decision;
+            }
             $this->recordRfidDecision($decision, $now);
             if ($eventId !== null) DoorEventLog::remember($this->pdo, $eventId, (int) $this->pdo->lastInsertId(), $now);
             $this->pdo->commit();
@@ -98,6 +105,26 @@ final class CombinedDoorAccessService
         $device = $query->fetch(PDO::FETCH_ASSOC);
         if (!$device || $device['device_type'] !== 'enrollment' || $device['status'] !== 'active') {
             return $this->decision(false, 'device_unavailable', 'The combined controller is not registered and active.', $scan);
+        }
+
+        // Override Access Card at the entrance: the card proves permission,
+        // and a fingerprint must now identify who is entering (faculty and
+        // staff only, see DirectFingerprintAccessService). At the exit reader
+        // it is any card that lets a person out (exitDecision below).
+        if ($direction === 'entry') {
+            $override = OverrideAccessCards::find($this->pdo, $uid);
+            if ($override !== null) {
+                $card = [...$scan, 'override_card' => true, 'card_name' => $override['name']];
+                if (!$override['active']) {
+                    return $this->decision(false, 'override_card_disabled', $override['name'] . ' (override access card) is disabled.', $card);
+                }
+                return $this->decision(false, 'fingerprint_required', $override['name'] . ': scan your fingerprint within '
+                    . OverrideAccessCards::FINGER_WINDOW_SECONDS . ' seconds. Faculty and staff only.', [
+                    ...$card,
+                    'fingerprint_window_seconds' => OverrideAccessCards::FINGER_WINDOW_SECONDS,
+                    'server_time_epoch' => $now->getTimestamp(),
+                ]);
+            }
         }
 
         $query = $this->pdo->prepare('SELECT c.card_id,c.user_id,c.status AS card_status,u.username,u.is_active,u.approval_status,u.must_change_password,u.onboarding_step'

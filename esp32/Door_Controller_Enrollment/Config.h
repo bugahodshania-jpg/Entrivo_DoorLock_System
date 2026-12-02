@@ -47,6 +47,10 @@
 #define TOUCH_ACTIVE_LEVEL HIGH
 #define TOUCH_DEBOUNCE_MS 300UL
 #define FINGERPRINT_EXIT_WINDOW_MS 15000UL
+// Override Access Card: after the card is tapped at the entrance, a
+// fingerprint must follow within this time, with at most this many tries.
+#define OVERRIDE_CARD_FINGER_WINDOW_MS 15000UL
+#define OVERRIDE_CARD_MAX_TRIES 3
 
 // Built-in emergency access cards: work online AND when the backend cannot be
 // reached (WiFi down, backend or database offline). Same process as any card:

@@ -32,6 +32,14 @@ struct OfflineAnswer {
 
 OfflineAnswer checkOfflineFinger(uint16_t slot);
 OfflineAnswer checkOfflineCard(const String &uid);
+// Override Access Card (card + fingerprint) while the backend is unreachable.
+// True when the saved copy lists this UID as an active override card.
+bool isOfflineOverrideCard(const String &uid);
+// The finger (sensor slot) scanned after that card: Granted when its owner is
+// faculty or staff that the card allows, Denied when the owner is someone
+// else (a student, an admin, or not on the card's list), NotListed when the
+// finger or the card is not in the copy, Unavailable without a usable copy.
+OfflineAnswer checkOfflineOverride(const String &uid, uint16_t slot);
 // One line for the status print: what copy is saved and until when.
 String accessCacheSummary();
 // True when an offline entry would be checked against the saved schedules now.

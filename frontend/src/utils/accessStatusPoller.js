@@ -31,6 +31,7 @@ export const ACCESS_TYPE_LABELS = {
   admin_override: 'Admin permanent override',
   super_admin_override: 'Super Admin permanent override',
   emergency_card: 'Emergency card',
+  override_card: 'Override Access Card',
   exit: 'Exit',
   no_schedule: 'No schedule',
 };
@@ -73,18 +74,28 @@ function denialText(event) {
     && event?.direction !== 'exit') {
     return 'Students can enter only after a faculty member, staff member, or administrator has entered the room.';
   }
+  // Override Access Card + fingerprint.
+  if (event?.method === 'Override' && event?.rfidUid) {
+    if (event?.denialReason === 'not_registered') return 'The fingerprint scanned after the override card is not registered.';
+    if (event?.userId) return 'This person is not allowed to use the override card (faculty and staff on the card only).';
+    return 'The override card was disabled, or no fingerprint was scanned in time.';
+  }
   return DENIAL_REASONS[event?.denialReason] || 'Access was denied by the backend.';
 }
 
 export function describeAccessEvent(event) {
   const granted = event?.status === 'granted';
   const isExit = event?.direction === 'exit';
-  const method = event?.method === 'RFID' ? 'RFID card' : event?.method === 'Override' ? 'Override' : 'Fingerprint';
+  const overrideCard = event?.method === 'Override' && event?.rfidUid;
+  const method = event?.method === 'RFID' ? 'RFID card'
+    : overrideCard ? 'Override card + fingerprint' : event?.method === 'Override' ? 'Override' : 'Fingerprint';
   // No linked user: a card or finger that is not registered to anyone.
   const unregistered = !granted && !event?.userId && !String(event?.userName || '').trim();
   let credential = '';
   if (event?.method === 'RFID' && event?.rfidUid) {
     credential = `Card UID ${event.rfidUid}` + (unregistered ? ' (not registered)' : '');
+  } else if (overrideCard) {
+    credential = `${event.overrideCard || 'Override Access Card'} · Card UID ${event.rfidUid}`;
   } else if (event?.method === 'Fingerprint' && Number.isInteger(event?.matchedSlot)) {
     credential = `Sensor slot ${event.matchedSlot}`
       + (Number.isInteger(event?.matchConfidence) ? ` · confidence ${event.matchConfidence}` : '');

@@ -21,9 +21,13 @@ namespace DoorAccessCache {
     constexpr uint16_t MAX_WINDOWS_PER_PERSON = 128;
 
     constexpr uint8_t ROLE_STUDENT = 1;
+    constexpr uint8_t ROLE_FACULTY = 2;
+    constexpr uint8_t ROLE_STAFF = 3;
     constexpr uint8_t FLAG_ALWAYS = 1;
+    constexpr uint8_t FLAG_ANY_HOLDER = 2; // override card: any faculty or staff (person index unused)
     constexpr uint8_t TYPE_FINGER = 1;
     constexpr uint8_t TYPE_CARD = 2;
+    constexpr uint8_t TYPE_OVERRIDE_CARD = 3; // Override Access Card (card + fingerprint)
     constexpr uint8_t KIND_REGULAR = 1;
     constexpr uint8_t KIND_OVERRIDE = 2;
 
@@ -101,7 +105,8 @@ namespace DoorAccessCache {
         return p;
     }
 
-    // A credential record matches a finger slot (type 1) or a card UID (type 2, 5 bytes).
+    // A credential record matches a finger slot (type 1) or a card UID (type 2,
+    // or 3 for an override card; 5 bytes).
     constexpr bool credentialMatches(const uint8_t *r, uint8_t type, uint16_t slot, const uint8_t *uid) {
         if (r[0] != type) return false;
         if (type == TYPE_FINGER) return u16(r + 2) == slot;
@@ -124,6 +129,15 @@ namespace DoorAccessCache {
             out[i] = static_cast<uint8_t>((high << 4) | low);
         }
         return true;
+    }
+
+    // Override Access Card (card + fingerprint): only faculty and staff, and
+    // only those the card allows. A card record with FLAG_ANY_HOLDER allows
+    // any of them; otherwise it names one person (index into the people).
+    constexpr bool isOverrideHolder(uint8_t role) { return role == ROLE_FACULTY || role == ROLE_STAFF; }
+    constexpr bool overrideCardAllows(const uint8_t *cardRecord, uint16_t fingerPerson) {
+        return cardRecord[0] == TYPE_OVERRIDE_CARD
+            && ((credentialFlags(cardRecord) & FLAG_ANY_HOLDER) || credentialPerson(cardRecord) == fingerPerson);
     }
 
     enum class Mode : uint8_t { Auto, On, Off };

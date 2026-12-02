@@ -91,6 +91,11 @@ namespace {
             case AUDIO_ENROLL_CANCELLED: return "enrollment cancelled";
             case AUDIO_OFFLINE_ENTRY_SAVED: return "offline: entry saved";
             case AUDIO_CONNECTION_LOST: return "connection lost";
+            case AUDIO_OVERRIDE_CARD_SCAN: return "override card: scan fingerprint";
+            case AUDIO_OVERRIDE_CARD_GRANTED: return "override card: access granted";
+            case AUDIO_OVERRIDE_CARD_RETRY: return "override card: finger not recognized, try again";
+            case AUDIO_OVERRIDE_CARD_CANCELLED: return "override card: cancelled";
+            case AUDIO_OVERRIDE_CARD_REFUSED: return "override card: account not allowed";
             default: return "unknown";
         }
     }

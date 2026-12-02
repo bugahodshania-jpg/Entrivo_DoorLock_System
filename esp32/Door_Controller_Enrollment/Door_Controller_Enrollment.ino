@@ -32,6 +32,12 @@ namespace {
     // Backend user who unlocked the door (0 = unknown). A locking fingerprint
     // from anyone else is refused by the backend, even after a card entry.
     uint32_t unlockedByUserId = 0;
+    // Override Access Card step: the card was tapped, waiting for a fingerprint.
+    bool overridePending = false;
+    String overrideCardUid;
+    String overrideCardName;
+    unsigned long overridePendingAt = 0;
+    uint8_t overrideTries = 0;
     // 0024 once per outage: the backend has not answered for 60 s. Reset when
     // a status report succeeds again.
     constexpr unsigned long CONNECTION_LOST_ANNOUNCE_MS = 60000UL;
@@ -265,6 +271,7 @@ namespace {
         SerialLog::kv("Locking finger", unlockedByFingerSlot ? "sensor slot " + String(unlockedByFingerSlot)
             : unlockedByUserId ? "any finger of user " + String(unlockedByUserId) : String("any registered finger"));
         SerialLog::kv("Fingerprint sensor", sensorReady ? "ready" : "UNAVAILABLE");
+        if (overridePending) SerialLog::kv("Override card", overrideCardName + ": waiting for a fingerprint");
         SerialLog::kv("WiFi", WiFi.status() == WL_CONNECTED ? String("connected (") + WiFi.localIP().toString() + ")"
                               : isWiFiConnecting() ? String("connecting...") : String("OFFLINE"));
         SerialLog::kv("Backend", SERVER_URL);
@@ -319,12 +326,63 @@ namespace {
         resetRfidReaders();
     }
 
+    // Override Access Card: tapped at the entrance, it asks for a fingerprint.
+    // The card proves permission and the finger says who: faculty and staff
+    // the card allows enter at any time, without a schedule. The finger must
+    // follow within OVERRIDE_CARD_FINGER_WINDOW_MS, with at most
+    // OVERRIDE_CARD_MAX_TRIES unrecognized tries. One decision per tap.
+    // (Override card state is declared at the top of this namespace.)
+
+    void cancelOverridePending() {
+        overridePending = false;
+        overrideCardUid = "";
+        overrideCardName = "";
+        overrideTries = 0;
+    }
+
+    void startOverridePending(const String &uid, const String &name, bool offline) {
+        if (isDoorUnlocked()) {
+            SerialLog::result(false, "Override card: the door is already unlocked", "Nothing to do.");
+            return;
+        }
+        if (!sensorReady) {
+            SerialLog::result(false, "Override card: the fingerprint sensor is unavailable", "The door stays locked.");
+            playDeniedFeedback();
+            return;
+        }
+        overridePending = true;
+        overrideCardUid = uid;
+        overrideCardName = name.length() ? name : String("Override Access Card");
+        overridePendingAt = millis();
+        overrideTries = 0;
+        SerialLog::kv("Override card", overrideCardName + (offline ? " (checked against the saved copy: offline)" : ""));
+        SerialLog::step("Scan a fingerprint within " + String(OVERRIDE_CARD_FINGER_WINDOW_MS / 1000UL)
+            + " s (faculty and staff only, up to " + String(OVERRIDE_CARD_MAX_TRIES) + " tries).");
+        playTrack(AUDIO_OVERRIDE_CARD_SCAN);
+    }
+
+    // No fingerprint in time: cancelled, and the attempt is logged.
+    void serviceOverridePending() {
+        if (!overridePending || millis() - overridePendingAt < OVERRIDE_CARD_FINGER_WINDOW_MS) return;
+        const String uid = overrideCardUid;
+        cancelOverridePending();
+        SerialLog::section("DOOR ACCESS  OVERRIDE CARD");
+        SerialLog::result(false, "Override card cancelled", "No fingerprint was scanned in time. Tap the card again.");
+        playDeniedFeedback(AUDIO_OVERRIDE_CARD_CANCELLED);
+        reportOverrideCardFailure(uid, true);
+    }
+
     bool scanRfid() {
         String uid;
         bool isExit = false;
         if (!pollRfidReader(uid, isExit)) return false;
         SerialLog::section(String("DOOR ACCESS  RFID ") + (isExit ? "EXIT" : "ENTRY"));
         SerialLog::kv("Card UID", uid);
+        // Any card tap ends a pending override card step (tapping it again starts over).
+        if (overridePending) {
+            SerialLog::step("A card was tapped: the pending override card step is cancelled.");
+            cancelOverridePending();
+        }
         String message;
         DoorDecision decision;
         bool backendUnreachable = false;
@@ -335,6 +393,17 @@ namespace {
         bool granted = authorizeRfid(uid, isExit, message, &decision, &backendUnreachable, exitEventId);
         bool grantedOffline = false;
         bool savedScheduleAnswered = false; // a refusal from the saved copy keeps its own voice prompt
+        // Override Access Card at the entrance: a fingerprint must follow.
+        if (!isExit && !granted && decision.reason == "fingerprint_required") {
+            startOverridePending(uid, decision.cardName, false);
+            discardBufferedScans();
+            return true;
+        }
+        if (!isExit && !granted && backendUnreachable && !isOfflineAccessCard(uid) && isOfflineOverrideCard(uid)) {
+            startOverridePending(uid, "", true);
+            discardBufferedScans();
+            return true;
+        }
         if (!granted && backendUnreachable && isOfflineAccessCard(uid)) {
             // Connection lost: the emergency card works locally, same in/out process.
             granted = grantedOffline = true;
@@ -437,6 +506,81 @@ namespace {
         SerialLog::debug("Check the R307S TX/RX wires and power. A loose wire gives 0x01 / 0xFE / 0xFF.");
     }
 
+    // Voice prompt for a refused override card + fingerprint.
+    uint16_t overrideDeniedTrack(const String &reason) {
+        if (reason == "override_not_allowed") return AUDIO_OVERRIDE_CARD_REFUSED;
+        return deniedTrack(reason);
+    }
+
+    // The finger scanned while an override card step is pending.
+    void handleOverrideFinger(const DoorFingerprintSearch::Result &match) {
+        SerialLog::kv("Override card", overrideCardName);
+        if (match.outcome != DoorFingerprintSearch::Outcome::Matched) {
+            if (match.outcome == DoorFingerprintSearch::Outcome::CommunicationError && match.standardStatus != 0xFE) retryFingerprintConnection();
+            if (match.outcome != DoorFingerprintSearch::Outcome::NoMatch) {
+                // A sensor error is not a try: scan again.
+                SerialLog::result(false, "Override card: the finger could not be read", "Scan the finger again.");
+                playDeniedFeedback(AUDIO_OVERRIDE_CARD_RETRY);
+                return;
+            }
+            ++overrideTries;
+            if (overrideTries < OVERRIDE_CARD_MAX_TRIES) {
+                SerialLog::result(false, "Override card: fingerprint not recognized",
+                    String(OVERRIDE_CARD_MAX_TRIES - overrideTries) + " tries left.");
+                playDeniedFeedback(AUDIO_OVERRIDE_CARD_RETRY);
+                return;
+            }
+            const String uid = overrideCardUid;
+            cancelOverridePending();
+            SerialLog::result(false, "Override card cancelled", "The fingerprint was not recognized " + String(OVERRIDE_CARD_MAX_TRIES) + " times.");
+            playDeniedFeedback(AUDIO_OVERRIDE_CARD_CANCELLED);
+            reportOverrideCardFailure(uid, false);
+            return;
+        }
+
+        const String uid = overrideCardUid;
+        cancelOverridePending(); // one decision per card tap
+        SerialLog::kv("Matched slot", String(match.matchedSlot) + " (confidence " + String(match.confidence) + ")");
+        String message;
+        DoorDecision decision;
+        bool backendUnreachable = false;
+        char eventId[33] = {};
+        newDoorEventId(eventId);
+        bool granted = authorizeMatchedFingerprint(match.matchedSlot, message, false, nullptr, &decision, 0,
+            &backendUnreachable, eventId, uid.c_str());
+        bool savedCopyAnswered = false;
+        if (!granted && backendUnreachable) {
+            // Offline: the saved copy lists override cards and who may use them.
+            const OfflineAnswer answer = checkOfflineOverride(uid, match.matchedSlot);
+            savedCopyAnswered = answer.result != OfflineCheck::Unavailable;
+            decision = DoorDecision{};
+            decision.userId = answer.userId;
+            if (answer.result == OfflineCheck::Granted) {
+                granted = true;
+                decision.reason = "access_granted";
+                decision.scheduleKind = "override_card";
+                message = "Backend unreachable: override card + fingerprint allowed by the saved copy (entry saved for the access log).";
+                SerialLog::warn("[OFFLINE] Override card " + uid + " + finger (slot " + String(match.matchedSlot) + ") let in by the saved copy.");
+                queueOfflineExit(eventId, uid, match.matchedSlot, true);
+            } else if (answer.result == OfflineCheck::Denied) {
+                decision.reason = "override_not_allowed";
+                message = "Backend unreachable: this person may not use the override card (saved copy).";
+            } else if (answer.result == OfflineCheck::NotListed) {
+                decision.reason = "not_registered";
+                message = "Backend unreachable: this finger or card is not in the saved copy.";
+            }
+        }
+        SerialLog::result(granted, granted ? "Override access granted, door unlocked" : "Override access refused", message);
+        if (granted) {
+            openDoorRelay(AUDIO_OVERRIDE_CARD_GRANTED);
+            rememberUnlocker(match.matchedSlot, decision.userId);
+            SerialLog::step("To lock: touch the sensor, then scan this same finger (slot " + String(match.matchedSlot) + ").");
+            discardBufferedScans();
+            return;
+        }
+        playDeniedFeedback(backendUnreachable && !savedCopyAnswered ? AUDIO_OFFLINE : overrideDeniedTrack(decision.reason));
+    }
+
     void scanFingerprint(bool isExit) {
         const uint8_t imageStatus = finger.getImage();
         if (DoorFingerprintSearch::communicationError(imageStatus)) {
@@ -451,7 +595,7 @@ namespace {
         if (waitingForFingerRemoval) return;
         waitingForFingerRemoval = true;
         SerialLog::clearStatus();
-        SerialLog::section(String("DOOR ACCESS  FINGERPRINT ") + (isExit ? "EXIT" : "ENTRY"));
+        SerialLog::section(String("DOOR ACCESS  FINGERPRINT ") + (isExit ? "EXIT" : !isExit && overridePending ? "ENTRY (OVERRIDE CARD)" : "ENTRY"));
         if (imageStatus != FINGERPRINT_OK) {
             logFingerprintStatus("image", imageStatus);
             SerialLog::result(false, "Fingerprint could not be read", "Remove your finger and try again.");
@@ -464,6 +608,10 @@ namespace {
             SerialLog::step("Finger lifted before the scan settled. Nothing was checked.");
             SerialLog::blank();
             waitingForFingerRemoval = false;
+            return;
+        }
+        if (!isExit && overridePending) {
+            handleOverrideFinger(match);
             return;
         }
         if (match.outcome != DoorFingerprintSearch::Outcome::Matched) {
@@ -637,6 +785,7 @@ void loop() {
             sessionEndArmed = false;
         }
         if (previousDoorState) interruptSensorMemoryRead();
+        if (overridePending) cancelOverridePending(); // opened by something else
         discardBufferedScans();
     }
 
@@ -682,13 +831,20 @@ void loop() {
     if ((sensorReady || isFingerprintWorkPending()) && now - lastJobPollAt >= ENROLLMENT_POLL_INTERVAL_MS) {
         const bool handled = checkPendingDirectImport() || checkPendingEnrollment();
         lastJobPollAt = millis();
-        if (handled) { interruptSensorMemoryRead(); discardBufferedScans(); return; }
+        if (handled) {
+            if (overridePending) { SerialLog::warn("[OVERRIDE CARD] A fingerprint job started: the override card step is cancelled."); cancelOverridePending(); }
+            interruptSensorMemoryRead();
+            discardBufferedScans();
+            return;
+        }
     }
     if (isFingerprintWorkPending()) { delay(2); return; }
+    // Override card waiting for a finger: keep the loop quick, and time it out.
+    serviceOverridePending();
     // Locked and idle: fetch a newer saved schedule copy when the backend has one.
-    serviceAccessCache();
+    if (!overridePending) serviceAccessCache();
 
-    if (serviceSensorMemory(sensorReady)) { discardBufferedScans(); delay(2); return; }
+    if (!overridePending && serviceSensorMemory(sensorReady)) { discardBufferedScans(); delay(2); return; }
 
     if (scanRfid()) return;
     if (sensorReady && millis() - lastAccessScanAt >= ACCESS_SCAN_INTERVAL_MS) {

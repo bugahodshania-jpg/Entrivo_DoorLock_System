@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/AccessEventType.php';
 require_once __DIR__ . '/EmergencyCards.php';
+require_once __DIR__ . '/OverrideAccessCards.php';
 
 /**
  * Who is using the door while it is unlocked: the person behind the latest
@@ -76,6 +77,9 @@ final class DoorOccupant
             'entered_time' => $row['entered_time'],
             'entered_date' => $row['entered_date'],
             'schedule' => $row['schedule_start'] !== null ? $row['schedule_start'] . ' – ' . $row['schedule_end'] : null,
+            // Entered with card + fingerprint: the Override Access Card used.
+            'override_card' => $type === 'override_card'
+                ? (OverrideAccessCards::nameFor($pdo, $row['rfid_uid']) ?? OverrideAccessCards::DEFAULT_NAME) : null,
         ];
     }
 }

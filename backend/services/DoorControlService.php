@@ -7,6 +7,7 @@ require_once __DIR__ . '/StaffRoomAccess.php';
 require_once __DIR__ . '/StaffWorkHours.php';
 require_once __DIR__ . '/AdminDoorAccess.php';
 require_once __DIR__ . '/EmergencyCards.php';
+require_once __DIR__ . '/OverrideAccessCards.php';
 
 /**
  * Portal controls for the door controller:
@@ -425,6 +426,110 @@ final class DoorControlService
     }
 
     /**
+     * Override Access Cards (GET ?view=override_cards): every card with the
+     * people it allows, and the faculty and staff who can be added. Super
+     * Admins only.
+     */
+    public function overrideCards(array $input): array
+    {
+        $actor = $this->viewer($input, 'Only a Super Admin can manage override access cards.');
+        if ($actor['role'] !== 'super_admin') {
+            throw new DoorStatusException('Only a Super Admin can manage override access cards.', 403);
+        }
+        return [
+            'success' => true,
+            'finger_window_seconds' => OverrideAccessCards::FINGER_WINDOW_SECONDS,
+            'cards' => OverrideAccessCards::all($this->pdo),
+            'holders' => OverrideAccessCards::holders($this->pdo),
+        ];
+    }
+
+    /**
+     * Super Admin: register or change an Override Access Card (card_id for an
+     * update, uid, name, mode "any" | "list", active, user_ids for "list").
+     */
+    public function saveOverrideCard(array $input): array
+    {
+        $actor = $this->authorizedActor($input, ['super_admin']);
+        $cardId = isset($input['card_id']) && $input['card_id'] !== null
+            ? filter_var($input['card_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : null;
+        if ($cardId === false) throw new DoorStatusException('This override card no longer exists.', 422);
+        $uid = OverrideAccessCards::normalizeUid($input['uid'] ?? null);
+        if ($uid === null) throw new DoorStatusException('Enter the card UID: 10 characters, 0-9 and A-F.', 422);
+        $name = is_string($input['name'] ?? null) ? trim(preg_replace('/\s+/', ' ', $input['name'])) : '';
+        $name = $name !== '' ? mb_substr($name, 0, 60) : OverrideAccessCards::DEFAULT_NAME;
+        $mode = in_array($input['mode'] ?? null, OverrideAccessCards::MODES, true) ? $input['mode'] : null;
+        if ($mode === null) throw new DoorStatusException('Choose who may use the card: any faculty or staff, or only the people you pick.', 422);
+        $active = ($input['active'] ?? true) !== false;
+        $userIds = [];
+        if ($mode === 'list') {
+            $list = $input['user_ids'] ?? null;
+            if (!is_array($list) || $list === []) throw new DoorStatusException('Pick at least one faculty or staff member for this card.', 422);
+            $allowed = array_column(OverrideAccessCards::holders($this->pdo), 'id');
+            foreach ($list as $value) {
+                $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                if ($id === false || !in_array($id, $allowed, true)) {
+                    throw new DoorStatusException('Only active faculty and staff can be on an override card.', 422);
+                }
+                $userIds[] = $id;
+            }
+        }
+
+        // One UID, one purpose: never a personal card or an emergency card.
+        try {
+            $query = $this->pdo->prepare('SELECT 1 FROM rfid_cards WHERE UPPER(rfid_uid) = ? LIMIT 1');
+            $query->execute([$uid]);
+            $taken = (bool) $query->fetchColumn();
+        } catch (PDOException) {
+            $taken = false; // no cards table yet
+        }
+        if ($taken) throw new DoorStatusException('This card is registered to a user. Use an unregistered card as an override card.', 422);
+        if (EmergencyCards::nameFor($uid) !== null) {
+            throw new DoorStatusException('This card is an emergency card. Use a different card as an override card.', 422);
+        }
+        $existing = OverrideAccessCards::find($this->pdo, $uid);
+        if ($existing !== null && $existing['card_id'] !== $cardId) {
+            throw new DoorStatusException('This card is already registered as ' . $existing['name'] . '.', 422);
+        }
+        $before = null;
+        if ($cardId !== null) {
+            foreach (OverrideAccessCards::all($this->pdo) as $card) if ($card['card_id'] === $cardId) $before = $card;
+            if ($before === null) throw new DoorStatusException('This override card no longer exists.', 422);
+        } elseif (count(OverrideAccessCards::all($this->pdo)) >= OverrideAccessCards::MAX_CARDS) {
+            throw new DoorStatusException('Up to ' . OverrideAccessCards::MAX_CARDS . ' override cards can be registered.', 422);
+        }
+
+        $savedId = OverrideAccessCards::save($this->pdo, $cardId, $uid, $name, $mode, $active, $userIds, $actor['id']);
+        entrivo_forget_door_access_cache_versions(); // the door's saved copy lists override cards
+        $ending = 'card ending ' . substr($uid, -4);
+        $who = $mode === 'any' ? 'any faculty or staff' : count($userIds) . ' ' . (count($userIds) === 1 ? 'person' : 'people');
+        $log = $before === null
+            ? 'Registered the override access card ' . $name . ' (' . $ending . ') for ' . $who . '.'
+            : 'Updated the override access card ' . $name . ' (' . $ending . '): ' . $who . ', ' . ($active ? 'enabled' : 'disabled') . '.';
+        (new ActivityLogService($this->pdo))->record($actor['id'], 'Update', $log, 'Success', null, 'door', (string) $this->deviceId($input));
+        return ['success' => true, 'card_id' => $savedId, 'message' => $active
+            ? $name . ' is saved. Tap it at the entrance, then scan a fingerprint within '
+                . OverrideAccessCards::FINGER_WINDOW_SECONDS . ' seconds.'
+            : $name . ' is saved and disabled. The door refuses it.'] + $this->overrideCards($input);
+    }
+
+    /** Super Admin: remove an Override Access Card (card_id). */
+    public function deleteOverrideCard(array $input): array
+    {
+        $actor = $this->authorizedActor($input, ['super_admin']);
+        $cardId = filter_var($input['card_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $card = null;
+        foreach (OverrideAccessCards::all($this->pdo) as $row) if ($cardId !== false && $row['card_id'] === $cardId) $card = $row;
+        if ($card === null) throw new DoorStatusException('This override card no longer exists.', 422);
+        OverrideAccessCards::delete($this->pdo, (int) $cardId);
+        entrivo_forget_door_access_cache_versions();
+        (new ActivityLogService($this->pdo))->record($actor['id'], 'Delete',
+            'Removed the override access card ' . $card['name'] . ' (card ending ' . substr($card['uid'], -4) . ').',
+            'Success', null, 'door', (string) $this->deviceId($input));
+        return ['success' => true, 'message' => $card['name'] . ' was removed. The door stops accepting it.'] + $this->overrideCards($input);
+    }
+
+    /**
      * Super Admin view of the portal emergency card (GET ?view=emergency_card):
      * the card, who set it, and whether the door has saved it.
      */
@@ -660,9 +765,11 @@ final class DoorControlService
                 ? 'Only an administrator can change door scheduling.'
                 : (($input['action'] ?? '') === 'emergency_card'
                     ? 'Only a Super Admin can change the emergency card.'
+                : (in_array($input['action'] ?? '', ['override_card', 'override_card_delete'], true)
+                    ? 'Only a Super Admin can manage override access cards.'
                 : (in_array($input['action'] ?? '', ['room_hours', 'staff_room_access', 'admin_door_access', 'staff_work_hours'], true)
                     ? 'Only a Super Admin can change who enters the room without a schedule.'
-                    : 'Only a Super Admin can lock or unlock the door remotely.'))), 403);
+                    : 'Only a Super Admin can lock or unlock the door remotely.')))), 403);
         }
         if (!password_verify($password, (string) $user['password_hash'])) {
             $what = match ($input['action'] ?? '') {
@@ -672,6 +779,8 @@ final class DoorControlService
                 'staff_work_hours' => 'change staff work hours',
                 'admin_door_access' => 'change an Admin door access setting',
                 'emergency_card' => 'change the emergency card',
+                'override_card' => 'change an override access card',
+                'override_card_delete' => 'remove an override access card',
                 'lock' => 'remotely lock the door',
                 default => 'remotely unlock the door',
             };

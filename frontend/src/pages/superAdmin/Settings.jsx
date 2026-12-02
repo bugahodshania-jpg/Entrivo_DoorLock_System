@@ -17,6 +17,7 @@ import { formatDateTimeInManila } from '../../utils/dateTime';
 import { useActionConfirm } from '../../components/ActionConfirm';
 import ErrorNoticeModal from '../../components/ErrorNoticeModal';
 import { DoorControlPanel } from '../../components/DoorStatusCard';
+import OverrideCardsTab from '../../components/OverrideCardsTab';
 import { useDoorStatus } from '../../hooks/useDoorStatus';
 import '../../styles/superAdmin/dashboard.css';
 import '../../styles/superAdmin/settings.css';
@@ -42,6 +43,7 @@ const settingsTabByHash = {
   '#access-policy': 'access',
   '#door-control': 'door',
   '#emergency-card': 'emergency',
+  '#override-cards': 'override',
 };
 
 const settingsHashByTab = Object.fromEntries(
@@ -116,6 +118,8 @@ export default function Settings({ user }) {
       { key: 'door', label: 'Door control' },
       // Only a Super Admin can view or change the emergency card.
       ...(user?.role === 'super_admin' ? [{ key: 'emergency', label: 'Emergency card' }] : []),
+      // Override access cards (card + fingerprint): Super Admin only too.
+      ...(user?.role === 'super_admin' ? [{ key: 'override', label: 'Override cards' }] : []),
     ],
     [user?.role],
   );
@@ -1063,6 +1067,8 @@ export default function Settings({ user }) {
         {shownTab === 'door' ? <DoorControlCard user={user} /> : null}
 
         {shownTab === 'emergency' ? <EmergencyCardTab user={user} /> : null}
+
+        {shownTab === 'override' ? <OverrideCardsSettingsTab user={user} /> : null}
       </section>
       <ErrorNoticeModal
         open={Boolean(adminProfileError)}
@@ -1571,6 +1577,11 @@ function EmergencyCardSection({ user, deviceId }) {
         )}
     </section>
   );
+}
+
+function OverrideCardsSettingsTab({ user }) {
+  const door = useDoorStatus();
+  return <OverrideCardsTab user={user} deviceId={door.deviceId} />;
 }
 
 function EmergencyCardTab({ user }) {
