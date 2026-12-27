@@ -24,6 +24,8 @@
 button.door-status-card { cursor: pointer; font: inherit; text-align: left; }
 button.door-status-card:hover { filter: brightness(0.97); box-shadow: 0 1px 4px rgba(162, 87, 18, 0.18); }
 button.door-status-card:focus-visible { outline: 2px solid #a25712; outline-offset: 2px; }
+/* The door panel is not an access result, so it has no green top bar. */
+.access-status-modal.door-occupant-modal.is-granted { border-top: 1px solid #e3ebe6; padding-top: 36px; }
 .door-occupant-empty { color: #5c6b76; font-size: 13px; margin: 0; }
 
 @media (max-width: 1100px) {

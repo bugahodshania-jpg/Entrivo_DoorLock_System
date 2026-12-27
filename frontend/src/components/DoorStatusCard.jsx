@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarCheck, CalendarClock, LockKeyhole, LockKeyholeOpen, UserRound, WifiOff } from 'lucide-react';
+import { CalendarCheck, CalendarClock, LockKeyhole, LockKeyholeOpen, WifiOff } from 'lucide-react';
 import axiosClient from '../api/axiosClient';
 import { ActionConfirmProvider, useActionConfirm } from './ActionConfirm';
 import { useDoorStatus } from '../hooks/useDoorStatus';
@@ -90,7 +90,6 @@ function DoorModal({ door, user, canControl, onClose }) {
     ['Entered', [occupant.entered_time, occupant.entered_date].filter(Boolean).join(' · ') || '—'],
   ].filter(Boolean) : [];
   const offline = door.state === 'unknown';
-  const DoorIcon = door.state === 'locked' ? LockKeyhole : door.state === 'unlocked' ? LockKeyholeOpen : WifiOff;
 
   return (
     <div className="action-confirm-backdrop door-panel-backdrop" role="presentation"
@@ -98,10 +97,8 @@ function DoorModal({ door, user, canControl, onClose }) {
       <section className="action-confirm-modal access-status-modal is-granted door-occupant-modal" role="dialog"
         aria-modal="true" aria-labelledby="door-occupant-title">
         <header className="access-status-header">
-          <span className="access-status-icon" aria-hidden="true">{door.state === 'unlocked' ? <UserRound size={24} /> : <DoorIcon size={24} />}</span>
           <div>
-            <span className="access-status-eyebrow">{door.deviceName}</span>
-            <h2 id="door-occupant-title">{door.state === 'unlocked' ? 'Currently using the door' : 'Door'}</h2>
+            <h2 id="door-occupant-title">{door.state === 'unlocked' ? 'Currently using the door' : canControl ? 'Door Control' : 'Door Status'}</h2>
           </div>
         </header>
 
