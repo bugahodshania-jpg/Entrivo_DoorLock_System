@@ -43,6 +43,7 @@ import {
   privilegeForPath,
   userHasPrivilege,
 } from './utils/privileges';
+import { usePageNavigation } from './hooks/usePageNavigation';
 import './styles/global/responsive.css';
 
 const superAdminRoutes = {
@@ -92,6 +93,16 @@ const studentPortalRoutes = {
   '/student/activity-logs': UserActivityLogs,
   '/student/profile': MyAccount,
 };
+
+const portalRoutes = { ...superAdminRoutes, ...adminRoutes, ...userPortalRoutes, ...studentPortalRoutes };
+const publicPaths = ['/', '/login', '/faqs', '/register'];
+
+// Pages switch without a reload within the portals and within the public site.
+// Signing in or out crosses between them, and loads everything again.
+function canSwitchPage(from, to) {
+  return (Object.hasOwn(portalRoutes, from) && Object.hasOwn(portalRoutes, to))
+    || (publicPaths.includes(from) && publicPaths.includes(to));
+}
 
 function getStoredUser() {
   const savedUser =
@@ -157,6 +168,7 @@ function logout(reasonMessage = '') {
 }
 
 export default function App() {
+  const navigationId = usePageNavigation(canSwitchPage);
   const path = window.location.pathname;
   const [user, setUser] = useState(() => getStoredUser());
 
@@ -270,15 +282,15 @@ export default function App() {
   }, [user?.id, user?.role]);
 
   if (path === '/') {
-    return <Home />;
+    return <Home key={navigationId} />;
   }
 
   if (path === '/login') {
-    return <Login />;
+    return <Login key={navigationId} />;
   }
 
   if (path === '/faqs') {
-    return <Faqs />;
+    return <Faqs key={navigationId} />;
   }
 
   if (path === '/register') {
@@ -286,7 +298,7 @@ export default function App() {
       window.location.replace('/?signup=1');
       return null;
     }
-    return <Register />;
+    return <Register key={navigationId} />;
   }
 
   if (superAdminRoutes[path]) {
@@ -311,8 +323,8 @@ export default function App() {
 
     return (
       <>
-        <SuperAdminLayout user={user} onLogout={logout}>
-          <SuperAdminPage user={user} onLogout={logout} />
+        <SuperAdminLayout user={user} onLogout={logout} navigationId={navigationId}>
+          <SuperAdminPage key={navigationId} user={user} onLogout={logout} />
         </SuperAdminLayout>
         <OverrideNoticeMonitor user={user} />
         <GlobalEnrollmentIdentifyMatch user={user} />
@@ -342,8 +354,8 @@ export default function App() {
 
     return (
       <>
-        <AdminLayout user={user} onLogout={logout}>
-          <AdminPage user={user} onLogout={logout} />
+        <AdminLayout user={user} onLogout={logout} navigationId={navigationId}>
+          <AdminPage key={navigationId} user={user} onLogout={logout} />
         </AdminLayout>
         <OverrideNoticeMonitor user={user} />
         <GlobalEnrollmentIdentifyMatch user={user} />
@@ -363,8 +375,8 @@ export default function App() {
 
     return (
       <>
-        <UserLayout user={user} onLogout={logout}>
-          <UserPage user={user} onLogout={logout} />
+        <UserLayout user={user} onLogout={logout} navigationId={navigationId}>
+          <UserPage key={navigationId} user={user} onLogout={logout} />
         </UserLayout>
         <OverrideNoticeMonitor user={user} />
       </>
@@ -380,8 +392,8 @@ export default function App() {
     const StudentPage = studentPortalRoutes[path];
 
     return (
-      <UserLayout user={user} onLogout={logout}>
-        <StudentPage user={user} onLogout={logout} />
+      <UserLayout user={user} onLogout={logout} navigationId={navigationId}>
+        <StudentPage key={navigationId} user={user} onLogout={logout} />
       </UserLayout>
     );
   }

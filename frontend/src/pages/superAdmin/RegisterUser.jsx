@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Eye, EyeOff, Fingerprint, KeyRound, X } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
+import { openPage } from '../../hooks/usePageNavigation';
 import { useActionConfirm } from '../../components/ActionConfirm';
 import ErrorNoticeModal from '../../components/ErrorNoticeModal';
 import {
@@ -409,7 +410,7 @@ export default function RegisterUser({ user: currentUser, initialRole: selectedR
       onClose(Boolean(savedUser));
       return;
     }
-    window.location.assign(portalHref('/super-admin/manage-users'));
+    openPage(portalHref('/super-admin/manage-users'));
   }
 
   function enrollNow() {
@@ -419,7 +420,7 @@ export default function RegisterUser({ user: currentUser, initialRole: selectedR
     if (userId) nextParams.set('enroll_user_id', String(userId));
     if (fingerprintId) nextParams.set('fingerprint_id', String(fingerprintId));
     window.sessionStorage.removeItem(registrationDraftKey);
-    window.location.assign(portalHref(`/super-admin/fingerprint-direct?${nextParams.toString()}`));
+    openPage(portalHref(`/super-admin/fingerprint-direct?${nextParams.toString()}`));
   }
 
   useEffect(() => {

@@ -348,6 +348,19 @@
   min-width: 0;
 }
 
+/* Each page eases in when it opens; the sidebar and top bar stay still. */
+.super-admin-page > main {
+  animation: portal-page-enter 240ms ease-out;
+}
+
+@keyframes portal-page-enter {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .super-admin-page > main { animation: none; }
+}
+
 .portal-footer {
   background: #ffffff;
   border-top: 1px solid #e2e8e5;

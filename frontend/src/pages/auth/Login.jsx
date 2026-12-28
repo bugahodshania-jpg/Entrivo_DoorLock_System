@@ -4,6 +4,7 @@ import { Eye, EyeOff, Lock, Mail, Menu, X } from 'lucide-react';
 import csuLogo from '../../assets/images/Caraga_State_University_logo.png';
 import FirstLoginSetup, { clearFirstLoginSession, readFirstLoginSession } from './FirstLoginSetup';
 import PasswordReset, { readPasswordResetSession } from './PasswordReset';
+import { preloadLoginSplash, showSplashOnNextPage } from '../../components/LoginSplash';
 import { firstAllowedPortalPath, firstAllowedSuperAdminPath } from '../../utils/privileges';
 import '../../styles/home/home.css';
 import '../../styles/auth/auth.css';
@@ -186,12 +187,15 @@ export default function Login() {
     };
   }, [menuOpen]);
 
+  useEffect(preloadLoginSplash, []);
+
   const closeMenu = () => setMenuOpen(false);
 
   const finishLogin = (user) => {
     const storage = rememberMe ? window.localStorage : window.sessionStorage;
     storage.setItem('entrivo_user', JSON.stringify(user));
     setStatus({ type: 'success', message: 'Login successful.' });
+    showSplashOnNextPage();
 
     if (user.role === 'super_admin') {
       window.location.assign(firstAllowedSuperAdminPath(user));

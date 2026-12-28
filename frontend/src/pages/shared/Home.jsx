@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Menu, X } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
+import { openPage } from '../../hooks/usePageNavigation';
 import PublicFooter from '../../components/PublicFooter';
 import { clearRegistrationSession, verifiedRfidKey } from '../../utils/registrationSession';
 import campusBuilding from '../../assets/images/csucc_noback.png';
@@ -230,7 +231,7 @@ export default function Home() {
       }
 
       window.sessionStorage.setItem(verifiedRfidKey, normalizedUid);
-      window.location.assign('/register');
+      openPage('/register');
     } catch (error) {
       clearRegistrationSession(window.sessionStorage);
       const alreadyRegistered = error.response?.status === 409 || error.response?.data?.code === 'rfid_uid_registered';

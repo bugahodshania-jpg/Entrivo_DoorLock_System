@@ -206,7 +206,7 @@ const pageTitles = {
   '/admin/profile': 'Admin information',
 };
 
-export default function AdminLayout({ children, user, onLogout }) {
+export default function AdminLayout({ children, user, onLogout, navigationId }) {
   const [isCollapsed, setIsCollapsed] = useState(() => {
     return window.localStorage.getItem('admin_sidebar_collapsed') === 'true';
   });
@@ -254,6 +254,13 @@ export default function AdminLayout({ children, user, onLogout }) {
     ? '/admin/dashboard'
     : visibleNavSections[0]?.links?.[0]?.href || '/admin/dashboard';
   const canOpenSettings = userPrivileges.includes('settings');
+
+  // Opening another page closes whatever menu it was opened from.
+  useEffect(() => {
+    setIsMobileNavOpen(false);
+    setIsProfileDrawerOpen(false);
+    setIsSidebarProfileOpen(false);
+  }, [navigationId, setIsMobileNavOpen]);
 
   useEffect(() => {
     window.localStorage.setItem('admin_sidebar_collapsed', String(isCollapsed));
@@ -433,6 +440,7 @@ export default function AdminLayout({ children, user, onLogout }) {
 
           <div className="super-admin-topbar-actions">
             <NotificationBell
+              key={navigationId}
               requestUrl="/api/activity_logs.php"
               requestParams={{ limit: 10 }}
               viewAllHref="/admin/activity-logs"

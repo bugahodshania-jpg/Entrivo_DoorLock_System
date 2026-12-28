@@ -103,6 +103,9 @@ async function registrationHarness({ component = 'Register', step = 3, form = {}
       if (name.endsWith('/schoolProfileOptions')) return schoolProfileOptions;
       if (name.endsWith('/PublicFooter')) return () => null;
       if (/\.(css|png|jpg)$/.test(name)) return name;
+      if (name.endsWith('/hooks/usePageNavigation')) {
+        return { openPage: (url) => navigations.push({ method: 'assign', url }) };
+      }
       throw new Error(`Unexpected component import: ${name}`);
     },
     AbortController,

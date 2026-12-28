@@ -142,7 +142,7 @@ function ProfileMenu({ className = '', onLogout, accountHref, showSecurity = tru
   );
 }
 
-export default function UserLayout({ children, user, onLogout }) {
+export default function UserLayout({ children, user, onLogout, navigationId }) {
   const [isCollapsed, setIsCollapsed] = useState(() => {
     return window.localStorage.getItem('user_portal_sidebar_collapsed') === 'true';
   });
@@ -179,6 +179,13 @@ export default function UserLayout({ children, user, onLogout }) {
   const displayName = fullName || user?.username || (isStudent ? 'Student' : isStaff ? 'Staff' : 'Faculty');
   const profilePhoto = headerProfilePhoto(user);
   const profileInitial = (displayName.trim().charAt(0) || 'U').toUpperCase();
+
+  // Opening another page closes whatever menu it was opened from.
+  useEffect(() => {
+    setIsMobileNavOpen(false);
+    setIsProfileDrawerOpen(false);
+    setIsSidebarProfileOpen(false);
+  }, [navigationId, setIsMobileNavOpen]);
 
   useEffect(() => {
     window.localStorage.setItem('user_portal_sidebar_collapsed', String(isCollapsed));
@@ -343,6 +350,7 @@ export default function UserLayout({ children, user, onLogout }) {
             {isStudent ? null : (
               <>
                 <NotificationBell
+                  key={navigationId}
                   requestUrl="/api/user_portal.php"
                   requestParams={{ action: 'activity_logs', user_id: user?.id, limit: 10 }}
                   viewAllHref="/user/activity-logs"

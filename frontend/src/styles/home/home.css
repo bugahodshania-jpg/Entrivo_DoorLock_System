@@ -1280,3 +1280,19 @@
     right: calc(26% - clamp(160px, 18vw, 240px) / 2 - 24px);
   }
 }
+
+/* Moving between Home, FAQs, sign in and sign up: the old page blends into the
+   new one (usePageNavigation). Homepage menu links glide to their section. */
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 320ms;
+  animation-timing-function: ease-in-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.home-page) { scroll-behavior: smooth; }
+}
