@@ -6,11 +6,9 @@ import {
   ChevronRight,
   KeyRound,
   LayoutDashboard,
-  LogIn,
   LogOut,
   Menu,
   ScrollText,
-  Server,
   ShieldAlert,
   User,
 } from 'lucide-react';
@@ -20,6 +18,7 @@ import DoorStatusCard from '../../components/DoorStatusCard';
 import { DoorStatusProvider } from '../../hooks/useDoorStatus';
 import NotificationBell from '../../components/NotificationBell';
 import { formatDateInManila } from '../../utils/dateTime';
+import { isCurrentNavLink } from '../../utils/logGroups';
 import { portalLayoutClassName, useCompactNav } from '../../hooks/useCompactNav';
 import '../../styles/superAdmin/adminLayout.css';
 import '../../styles/superAdmin/tables.css';
@@ -39,12 +38,8 @@ const navSections = [
     ],
   },
   {
-    heading: 'Logs',
-    links: [
-      { label: 'Login Logs', href: '/user/login-logs', icon: LogIn },
-      { label: 'Activity Logs', href: '/user/activity-logs', icon: ScrollText },
-      { label: 'System Logs', href: '/user/system-logs', icon: Server },
-    ],
+    heading: 'Records',
+    links: [{ label: 'Logs', href: '/user/login-logs', icon: ScrollText }],
   },
   {
     heading: 'Account',
@@ -66,11 +61,10 @@ const studentNavSections = [
     links: [{ label: 'Dashboard', href: '/student/dashboard', icon: LayoutDashboard }],
   },
   {
-    heading: 'Logs',
+    heading: 'Records',
     links: [
       { label: 'Access Logs', href: '/student/access-logs', icon: Activity },
-      { label: 'Login Logs', href: '/student/login-logs', icon: LogIn },
-      { label: 'Activity Logs', href: '/student/activity-logs', icon: ScrollText },
+      { label: 'Logs', href: '/student/login-logs', icon: ScrollText },
     ],
   },
   {
@@ -82,15 +76,10 @@ const studentNavSections = [
 const pageTitles = {
   '/student/dashboard': 'Dashboard',
   '/student/access-logs': 'Access Logs',
-  '/student/login-logs': 'Login Logs',
-  '/student/activity-logs': 'Activity Logs',
   '/student/profile': 'My Profile',
   '/user/dashboard': 'Dashboard',
   '/user/my-account': 'My Account',
   '/user/access-logs': 'Access Logs',
-  '/user/login-logs': 'Login Logs',
-  '/user/activity-logs': 'Activity Logs',
-  '/user/system-logs': 'System Logs',
   '/user/request-override': 'My Override Requests',
   '/user/my-schedule': 'My Schedule',
 };
@@ -170,7 +159,7 @@ export default function UserLayout({ children, user, onLogout }) {
   const accountHref = isStudent ? '/student/profile' : '/user/my-account';
   const currentPage = portalNavSections
     .flatMap((section) => section.links)
-    .find((link) => link.href === window.location.pathname);
+    .find((link) => isCurrentNavLink(link.href));
   const headerTitle = (isStaff && window.location.pathname === '/user/my-schedule' ? STAFF_SCHEDULE_LABEL : null)
     || pageTitles[window.location.pathname] || currentPage?.label || 'Dashboard';
   const headerDate = formatDateInManila(now, {
@@ -277,7 +266,7 @@ export default function UserLayout({ children, user, onLogout }) {
               </p>
               <div className="super-admin-nav-section-links">
                 {links.map(({ label, href, icon: Icon }) => {
-                  const isActive = window.location.pathname === href;
+                  const isActive = isCurrentNavLink(href);
 
                   return (
                     <a

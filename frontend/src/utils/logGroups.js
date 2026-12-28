@@ -89,8 +89,18 @@ export function logGroupKeyFromPath(pathname = '') {
   return 'activity';
 }
 
-export function logGroupConfig(pathname = window.location.pathname) {
-  return LOG_GROUPS[logGroupKeyFromPath(pathname)];
+function isLogsPath(pathname) {
+  return /\/(login|activity|system)-logs$/.test(pathname);
+}
+
+/**
+ * Whether a sidebar link is the open page. All log types share the one Logs link,
+ * and Pending registration is reached from Manage Users.
+ */
+export function isCurrentNavLink(href, pathname = window.location.pathname) {
+  return href === pathname
+    || (isLogsPath(href) && isLogsPath(pathname))
+    || (href.endsWith('/manage-users') && pathname.endsWith('/pending-registrations'));
 }
 
 export function logBelongsToGroup(activity, groupKey) {

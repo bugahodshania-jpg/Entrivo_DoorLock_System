@@ -3,10 +3,11 @@ import { Check, ChevronDown, Download, Eye, Search, X } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import ErrorNoticeModal from '../../components/ErrorNoticeModal';
 import ExportFormatModal from '../../components/ExportFormatModal';
+import LogTabs, { useLogGroup } from '../../components/LogTabs';
 import RowActionMenu from '../../components/RowActionMenu';
 import { getManilaDateStamp } from '../../utils/dateTime';
 import { buildExportNote, exportTable } from '../../utils/exportFiles';
-import { categoryOptionsForGroup, logBelongsToGroup, logGroupConfig } from '../../utils/logGroups';
+import { categoryOptionsForGroup, logBelongsToGroup } from '../../utils/logGroups';
 import '../../styles/superAdmin/dashboard.css';
 import '../../styles/superAdmin/users.css';
 import '../../styles/superAdmin/activityLogs.css';
@@ -24,7 +25,7 @@ const statusFilterOptions = [
 ];
 
 export default function UserActivityLogs({ user }) {
-  const logGroup = logGroupConfig();
+  const [logGroup, selectLogGroup] = useLogGroup();
   const activityFilterOptions = categoryOptionsForGroup(logGroup.key);
   const activityFilterMenuRef = useRef(null);
   const statusFilterMenuRef = useRef(null);
@@ -237,6 +238,7 @@ export default function UserActivityLogs({ user }) {
 
   return (
     <main className="admin-dashboard activity-logs-page user-portal-page" aria-label={logGroup.title}>
+      <LogTabs activeKey={logGroup.key} onSelect={selectLogGroup} />
       <section className="dashboard-recent-card activity-logs-card">
         <div className="dashboard-panel-header activity-logs-header">
           <div>

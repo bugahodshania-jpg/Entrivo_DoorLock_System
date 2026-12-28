@@ -15,10 +15,8 @@ import {
   Fingerprint,
   IdCard,
   LayoutDashboard,
-  LogIn,
   LogOut,
   Menu,
-  Server,
   Settings,
   ShieldAlert,
   Trash2,
@@ -29,6 +27,7 @@ import {
 } from 'lucide-react';
 import UniversityBrand from '../../components/UniversityBrand';
 import { formatDateInManila } from '../../utils/dateTime';
+import { isCurrentNavLink } from '../../utils/logGroups';
 import { portalLayoutClassName, useCompactNav } from '../../hooks/useCompactNav';
 import usePendingOverrideCount from '../../hooks/usePendingOverrideCount';
 import { normalizePrivileges, PRIVILEGE_PATHS } from '../../utils/privileges';
@@ -61,6 +60,8 @@ const navSections = [
         href: '/super-admin/pending-registrations',
         icon: ClipboardCheck,
         privilege: 'pending_registrations',
+        // Opened from a button in Manage Users; listed only for accounts without that page.
+        hiddenWith: 'manage_users',
       },
       {
         label: 'Fingerprint (Direct)',
@@ -112,24 +113,12 @@ const navSections = [
     ],
   },
   {
-    heading: 'Logs',
+    heading: 'Records',
     links: [
       {
-        label: 'Login Logs',
+        label: 'Logs',
         href: '/super-admin/login-logs',
-        icon: LogIn,
-        privilege: 'activity_logs',
-      },
-      {
-        label: 'Activity Logs',
-        href: '/super-admin/activity-logs',
         icon: ScrollText,
-        privilege: 'activity_logs',
-      },
-      {
-        label: 'System Logs',
-        href: '/super-admin/system-logs',
-        icon: Server,
         privilege: 'activity_logs',
       },
     ],
@@ -220,6 +209,7 @@ function headerProfilePhoto(user) {
 
 const pageTitles = {
   '/super-admin/register-user': 'Registration',
+  '/super-admin/pending-registrations': 'Pending registration',
   '/super-admin/profile': 'Admin information',
   '/super-admin/sensor-memory': 'Sensor Memory',
 };
@@ -234,7 +224,7 @@ export default function SuperAdminLayout({ children, user, onLogout }) {
   const [now, setNow] = useState(() => new Date());
   const profileDrawerRef = useRef(null);
   const sidebarProfileRef = useRef(null);
-  const currentPage = navLinks.find((link) => link.href === window.location.pathname);
+  const currentPage = navLinks.find((link) => isCurrentNavLink(link.href));
   const headerTitle = pageTitles[window.location.pathname] || currentPage?.label || 'Dashboard';
   const headerDate = formatDateInManila(now, {
     month: 'long',
@@ -263,7 +253,9 @@ export default function SuperAdminLayout({ children, user, onLogout }) {
   const visibleNavSections = navSections
     .map((section) => ({
       ...section,
-      links: section.links.filter((link) => link.privilege == null || userPrivileges.includes(link.privilege)),
+      links: section.links.filter((link) => (
+        (link.privilege == null || userPrivileges.includes(link.privilege)) && !userPrivileges.includes(link.hiddenWith)
+      )),
     }))
     .filter((section) => section.links.length > 0);
   const dashboardHref = userPrivileges.includes('dashboard')
@@ -363,7 +355,7 @@ export default function SuperAdminLayout({ children, user, onLogout }) {
               </p>
               <div className="super-admin-nav-section-links">
                 {links.map(({ label, href, icon: Icon }) => {
-                  const isActive = window.location.pathname === href;
+                  const isActive = isCurrentNavLink(href);
                   const badge = href.endsWith('/pending-overrides') ? pendingOverrideCount : 0;
 
                   return (

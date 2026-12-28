@@ -4,6 +4,7 @@ import {
   Ban,
   Check,
   ChevronDown,
+  ClipboardCheck,
   Clock3,
   CreditCard,
   DoorOpen,
@@ -2181,6 +2182,16 @@ export default function ManageUsers({ user: currentUser } = {}) {
           </article>
         ))}
       </section>
+
+      {userHasPrivilege(currentUser, 'pending_registrations') ? (
+        <a
+          className="manage-users-register-button is-link"
+          href={`/${currentUser?.role === 'super_admin' ? 'super-admin' : 'admin'}/pending-registrations`}
+        >
+          <ClipboardCheck size={16} aria-hidden="true" />
+          Pending registration
+        </a>
+      ) : null}
 
       <section className="dashboard-recent-card manage-users-card">
         <div className="dashboard-panel-header">

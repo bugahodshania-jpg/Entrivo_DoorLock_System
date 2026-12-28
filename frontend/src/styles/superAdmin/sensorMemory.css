@@ -1,4 +1,4 @@
-.sensor-memory-page { color: #13251f; width: 100%; }
+.sensor-memory-page { color: #13251f; min-width: 0; width: 100%; }
 .sensor-memory-summary { display: grid; gap: 14px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 14px; }
 .sensor-memory-page .sensor-memory-card { padding: 20px 22px 12px; }
 .sensor-memory-page .sensor-memory-header { align-items: center; gap: 16px; margin-bottom: 18px; }

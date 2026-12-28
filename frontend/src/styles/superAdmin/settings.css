@@ -207,14 +207,18 @@
 }
 
 .settings-tab {
+  align-items: center;
   background: transparent;
   border: 1px solid transparent;
   border-radius: 3px;
   color: #415249;
   cursor: pointer;
+  display: inline-flex;
+  flex: 0 0 auto;
   font: inherit;
   font-size: 12px;
   font-weight: 600;
+  gap: 6px;
   padding: 6px 10px;
   white-space: nowrap;
 }

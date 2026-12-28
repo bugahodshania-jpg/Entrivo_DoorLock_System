@@ -521,3 +521,54 @@
     flex-direction: column;
   }
 }
+
+/* Log types, styled like the Reports tabs. */
+.logs-tabs {
+  border-bottom: 1px solid #e2e8e5;
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.logs-tabs a {
+  align-items: center;
+  border-bottom: 2px solid transparent;
+  color: #5d6d66;
+  display: inline-flex;
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 6px;
+  padding: 8px 12px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.logs-tabs a:hover {
+  color: #10251d;
+}
+
+.logs-tabs a.is-active {
+  border-bottom-color: #0c4b2d;
+  color: #0c4b2d;
+}
+
+.logs-tabs a:focus-visible {
+  outline: 2px solid #0c4b2d;
+  outline-offset: -2px;
+}
+
+/* Keep all three tabs in view on phones. */
+@media (max-width: 480px) {
+  .logs-tabs {
+    gap: 0;
+    justify-content: space-between;
+  }
+
+  .logs-tabs a {
+    font-size: 12px;
+    gap: 4px;
+    padding: 8px 4px;
+  }
+}

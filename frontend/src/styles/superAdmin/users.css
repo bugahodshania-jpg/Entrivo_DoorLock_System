@@ -317,6 +317,28 @@
   background: #103e2b;
 }
 
+.manage-users-register-button.is-link {
+  justify-self: end;
+  text-decoration: none;
+}
+
+/* The summary card on the left, with the back button in the opposite corner. */
+.pending-registrations-top {
+  align-items: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: space-between;
+}
+
+.pending-registrations-top > .rfid-summary-grid {
+  flex: 1 1 280px;
+}
+
+.pending-registrations-top > .manage-users-register-button {
+  margin-left: auto;
+}
+
 .manage-users-register-button:disabled {
   cursor: not-allowed;
   opacity: 0.55;

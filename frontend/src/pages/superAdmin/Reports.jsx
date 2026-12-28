@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock3, Download, Info, RefreshCw, Search, ShieldAlert, XCircle } from 'lucide-react';
+import { Activity, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock3, Download, Hourglass, Info, LayoutDashboard, RefreshCw, Search, ShieldAlert, UserRound, XCircle } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import ErrorNoticeModal from '../../components/ErrorNoticeModal';
 import ExportFormatModal from '../../components/ExportFormatModal';
 import TableEmptyState from '../../components/TableEmptyState';
 import { getManilaDateStamp } from '../../utils/dateTime';
+import { getWeekStartStamp } from '../../utils/scheduleCalendar';
 import { buildExportNote, exportTable } from '../../utils/exportFiles';
 import '../../styles/superAdmin/dashboard.css';
 import '../../styles/superAdmin/users.css';
 import '../../styles/superAdmin/activityLogs.css';
 import '../../styles/superAdmin/reports.css';
 import DateInput from '../../components/DateInput';
+import { AccessMethodChart, AccessRoleChart } from './ReportsBreakdownCharts';
+import { CardSparkline, CardTrend, compareCard, previousPeriodDates } from './ReportsCardTrend';
+import ReportsTrendChart from './ReportsTrendChart';
 
 const roleOptions = [
   { value: 'all', label: 'All roles' },
@@ -28,6 +32,35 @@ const reportOptions = [
 ];
 
 const reportTabs = [{ value: 'overview', label: 'Overview' }, ...reportOptions];
+const reportTabIcons = {
+  overview: LayoutDashboard,
+  activity: Activity,
+  late: Clock3,
+  extended: Hourglass,
+  denied: XCircle,
+};
+
+const overviewRanges = [
+  { value: 'all', label: 'All Time' },
+  { value: 'today', label: 'Today' },
+  { value: 'week', label: 'This Week' },
+  { value: 'month', label: 'This Month' },
+  { value: 'year', label: 'This Year' },
+];
+
+// The first and last day of an overview range, up to today in Manila time.
+function rangeDates(range) {
+  const today = getManilaDateStamp();
+  if (range === 'all') {
+    return { dateFrom: '', dateTo: '' };
+  }
+  if (range === 'week') {
+    // Weeks start on Monday, as elsewhere in the app.
+    return { dateFrom: getWeekStartStamp(today), dateTo: today };
+  }
+  const start = { today, month: `${today.slice(0, 8)}01`, year: `${today.slice(0, 5)}01-01` }[range];
+  return { dateFrom: start, dateTo: today };
+}
 
 function FilterMenu({ id, label, value, options, isOpen, onToggle, onSelect, menuClassName = '' }) {
   const active = options.find((option) => option.value === value) || options[0];
@@ -67,201 +100,6 @@ function FilterMenu({ id, label, value, options, isOpen, onToggle, onSelect, men
           ))}
         </div>
       ) : null}
-    </div>
-  );
-}
-
-const methodOrder = ['Fingerprint', 'RFID', 'Override'];
-const methodColors = { Fingerprint: '#0d4632', RFID: '#427956', Override: '#f0c423' };
-const roleOrder = ['Student', 'Instructor', 'Staff', 'Admin', 'Super Admin'];
-const roleColors = ['#216c48', '#0d4632', '#427956', '#f0c423', '#b7cec0'];
-
-function activityDay(dateTime) {
-  const match = String(dateTime || '').match(/^([A-Za-z]+ \d{1,2}, \d{4})/);
-  return match ? match[1] : '';
-}
-
-function shortDayLabel(label) {
-  return String(label).replace(/, \d{4}$/, '');
-}
-
-function chartAxisMax(value) {
-  const safe = Math.max(1, Number(value) || 0);
-  if (safe <= 4) {
-    return 4;
-  }
-  const magnitude = 10 ** Math.floor(Math.log10(safe));
-  return Math.ceil(safe / magnitude) * magnitude;
-}
-
-function AccessTrendChart({ rows }) {
-  const points = useMemo(() => {
-    const buckets = new Map();
-    rows.forEach((row) => {
-      const label = activityDay(row.dateTime);
-      const sort = new Date(label).getTime();
-      if (!label || Number.isNaN(sort)) {
-        return;
-      }
-      if (!buckets.has(sort)) {
-        buckets.set(sort, { label, granted: 0, denied: 0, sort });
-      }
-      const bucket = buckets.get(sort);
-      if (row.result === 'Granted') {
-        bucket.granted += 1;
-      } else {
-        bucket.denied += 1;
-      }
-    });
-    return [...buckets.values()].sort((left, right) => left.sort - right.sort);
-  }, [rows]);
-
-  if (points.length === 0) {
-    return <p className="reports-chart-empty">No access attempts in this view.</p>;
-  }
-
-  const width = 640;
-  const height = 220;
-  const pad = { top: 12, right: 8, bottom: 28, left: 28 };
-  const max = chartAxisMax(Math.max(...points.flatMap((point) => [point.granted, point.denied])));
-  const plotWidth = width - pad.left - pad.right;
-  const plotHeight = height - pad.top - pad.bottom;
-  const xAt = (index) => pad.left + (points.length === 1 ? plotWidth / 2 : (index / (points.length - 1)) * plotWidth);
-  const yAt = (value) => pad.top + plotHeight - (value / max) * plotHeight;
-  const line = (key) => points.map((point, index) => `${xAt(index)},${yAt(point[key])}`).join(' ');
-  const labelStep = Math.max(1, Math.ceil(points.length / 6));
-  const ticks = [0, max / 2, max];
-
-  return (
-    <svg className="reports-trend-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Granted and denied access by day">
-      {ticks.map((tick) => {
-        const y = yAt(tick);
-        return (
-          <g key={tick}>
-            <line x1={pad.left} y1={y} x2={width - pad.right} y2={y} className="reports-chart-grid" />
-            <text x={pad.left - 6} y={y + 3} className="reports-chart-axis">
-              {Math.round(tick)}
-            </text>
-          </g>
-        );
-      })}
-      <polyline points={line('granted')} className="reports-trend-granted" />
-      <polyline points={line('denied')} className="reports-trend-denied" />
-      {points.map((point, index) => (
-        index % labelStep === 0 || index === points.length - 1 ? (
-          <text key={point.sort} x={xAt(index)} y={height - 8} className="reports-chart-label">
-            {shortDayLabel(point.label)}
-          </text>
-        ) : null
-      ))}
-    </svg>
-  );
-}
-
-function AccessMethodChart({ rows }) {
-  const methods = methodOrder.map((name) => ({
-    name,
-    count: rows.filter((row) => row.method === name).length,
-  }));
-  const max = Math.max(...methods.map((method) => method.count), 1);
-  const hasRows = rows.length > 0;
-
-  if (!hasRows) {
-    return <p className="reports-chart-empty">No access attempts in this view.</p>;
-  }
-
-  return (
-    <div className="reports-method-chart" aria-label="Access attempts by method">
-      {methods.map((method) => (
-        <div key={method.name}>
-          <strong>{method.count}</strong>
-          <span className="reports-method-track">
-            <span style={{ background: methodColors[method.name], height: method.count === 0 ? '0%' : `${Math.max(8, (method.count / max) * 100)}%` }} />
-          </span>
-          <small>{method.name}</small>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function AccessRoleChart({ rows }) {
-  const slices = roleOrder
-    .map((name, index) => ({
-      name,
-      count: rows.filter((row) => row.role === name).length,
-      color: roleColors[index],
-    }))
-    .filter((slice) => slice.count > 0);
-  const total = slices.reduce((sum, slice) => sum + slice.count, 0);
-
-  if (total === 0) {
-    return <p className="reports-chart-empty">No access attempts in this view.</p>;
-  }
-
-  const size = 160;
-  const center = size / 2;
-  const radius = center - 2;
-  const pointAt = (angle, distance) => [
-    center + Math.sin(angle) * distance,
-    center - Math.cos(angle) * distance,
-  ];
-  let angle = 0;
-  const pieces = slices.map((slice) => {
-    const sweep = (slice.count / total) * Math.PI * 2;
-    const start = angle;
-    angle += sweep;
-    const [startX, startY] = pointAt(start, radius);
-    const [endX, endY] = pointAt(angle, radius);
-    const [labelX, labelY] = slices.length === 1 ? [center, center] : pointAt(start + sweep / 2, radius * 0.62);
-    return {
-      ...slice,
-      percent: Math.round((slice.count / total) * 100),
-      path: `M ${center} ${center} L ${startX} ${startY} A ${radius} ${radius} 0 ${sweep > Math.PI ? 1 : 0} 1 ${endX} ${endY} Z`,
-      labelX,
-      labelY,
-      showLabel: sweep >= 0.35,
-      darkText: slice.color === roleColors[3] || slice.color === roleColors[4],
-    };
-  });
-
-  return (
-    <div className="reports-role-chart">
-      <svg
-        className="reports-role-pie"
-        viewBox={`0 0 ${size} ${size}`}
-        role="img"
-        aria-label={`${total} access attempts by role`}
-      >
-        {pieces.length === 1 ? (
-          <circle cx={center} cy={center} r={radius} fill={pieces[0].color} />
-        ) : (
-          pieces.map((piece) => <path key={piece.name} d={piece.path} fill={piece.color} />)
-        )}
-        {pieces.filter((piece) => piece.showLabel).map((piece) => (
-          <text
-            key={piece.name}
-            x={piece.labelX}
-            y={piece.labelY}
-            className={piece.darkText ? 'is-dark' : ''}
-          >
-            {piece.percent}%
-          </text>
-        ))}
-      </svg>
-      <ul>
-        {pieces.map((piece) => (
-          <li key={piece.name}>
-            <i style={{ background: piece.color }} />
-            <span>
-              {piece.name}
-              <strong>
-                {piece.count} ({piece.percent}%)
-              </strong>
-            </span>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }
@@ -314,8 +152,9 @@ function ExtendedAccessPanel({ rows, onViewAll }) {
                   <tr key={row.id}>
                     <td>
                       <span className="reports-person">
+                        <i className="reports-person-avatar" aria-hidden="true"><UserRound size={18} /></i>
                         <span>
-                          <strong>{row.user || '—'}</strong>
+                          <strong title={row.user || undefined}>{row.user || '—'}</strong>
                           <small>{row.role}</small>
                         </span>
                       </span>
@@ -477,7 +316,12 @@ export default function Reports() {
   };
   const [filters, setFilters] = useState(initialFilters);
   const [activeReport, setActiveReport] = useState('overview');
+  const [overviewRange, setOverviewRange] = useState('all');
+  // Access Trend fills the overview while the other charts are hidden.
+  const [isTrendExpanded, setIsTrendExpanded] = useState(false);
   const [report, setReport] = useState(null);
+  // The period before the overview's range, for the change shown on its cards.
+  const [previous, setPrevious] = useState({ range: 'all', report: null });
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
   const [isExportOpen, setIsExportOpen] = useState(false);
@@ -522,6 +366,24 @@ export default function Reports() {
       isActive = false;
     };
   }, [filters, appliedSearch]);
+
+  useEffect(() => {
+    const dates = previousPeriodDates(overviewRange);
+    if (!dates) {
+      setPrevious({ range: overviewRange, report: null });
+      return undefined;
+    }
+    let isActive = true;
+    axiosClient.get('/api/reports.php', { params: { date_from: dates.dateFrom, date_to: dates.dateTo, role: 'all' } })
+      .then((response) => {
+        if (isActive) setPrevious({ range: overviewRange, report: response.data.report });
+      })
+      // The cards still show their counts, just without the change.
+      .catch(() => {});
+    return () => {
+      isActive = false;
+    };
+  }, [overviewRange]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -579,6 +441,19 @@ export default function Reports() {
     if (field === 'report') {
       setActiveReport(value);
     }
+  }
+
+  function selectOverviewRange(range) {
+    setOverviewRange(range);
+    setFilters((current) => ({ ...current, ...rangeDates(range) }));
+  }
+
+  // Back to the overview: drop the table filters but keep the chosen range.
+  function openOverview() {
+    setActiveReport('overview');
+    setIsTrendExpanded(false);
+    clearFilters();
+    setFilters((current) => ({ ...current, ...rangeDates(overviewRange) }));
   }
 
   function clearFilters() {
@@ -728,6 +603,14 @@ export default function Reports() {
     });
   }
 
+  const cardComparisons = useMemo(() => {
+    if (activeReport !== 'overview' || isLoading || !report || previous.range !== overviewRange) {
+      return null;
+    }
+    return Object.fromEntries(['activity', 'late', 'extended', 'denied']
+      .map((key) => [key, compareCard(key, overviewRange, report, previous.report)]));
+  }, [activeReport, isLoading, report, previous, overviewRange]);
+
   const overviewCards = [
     { key: 'activity', label: 'Access Activity', detail: 'Granted, denied, and override attempts', value: activity?.summary.total ?? '—', icon: Activity },
     { key: 'late', label: 'Late Access', detail: 'After the grace period', value: lateAccess?.summary.late ?? '—', icon: Clock3 },
@@ -750,6 +633,8 @@ export default function Reports() {
       <section className="reports-summary-grid" aria-label="Report summary">
         {summaryCards.map((card) => {
           const Icon = card.icon;
+          const isOverview = activeReport === 'overview';
+          const comparison = isOverview ? cardComparisons?.[card.key] : null;
           const openReport = () => {
             if (!card.key || activeReport !== 'overview') {
               return;
@@ -762,18 +647,23 @@ export default function Reports() {
             <div className="dashboard-summary-copy">
               <span className="dashboard-summary-label">{card.label}</span>
               <strong>{isLoading ? '--' : card.value}</strong>
-              {card.detail ? <small>{card.detail}</small> : null}
+              {isOverview ? (
+                comparison
+                  ? <CardTrend comparison={comparison} risingIsGood={card.key === 'activity'} />
+                  : <small className="reports-card-trend">&nbsp;</small>
+              ) : card.detail ? <small>{card.detail}</small> : null}
             </div>
           );
 
           return (
-            <article className="dashboard-summary-card" key={card.key}>
+            <article className={`dashboard-summary-card${isOverview ? ' reports-overview-card' : ''}`} key={card.key}>
               <div className="dashboard-summary-icon" aria-hidden="true">
                 <Icon size={28} strokeWidth={2.4} />
               </div>
-              {activeReport === 'overview' ? (
+              {isOverview ? (
                 <button type="button" className="reports-summary-button" onClick={openReport}>
                   {copy}
+                  {comparison ? <CardSparkline points={comparison.points} /> : null}
                 </button>
               ) : (
                 copy
@@ -783,26 +673,48 @@ export default function Reports() {
         })}
       </section>
 
-      <div className="reports-tabs" role="tablist" aria-label="Reports">
-        {reportTabs.map((tab) => (
-          <button
-            key={tab.value}
-            type="button"
-            role="tab"
-            aria-selected={activeReport === tab.value}
-            className={activeReport === tab.value ? 'is-active' : ''}
-            onClick={() => {
-              setActiveReport(tab.value);
-              if (tab.value === 'overview') {
-                clearFilters();
-              } else {
-                setFilters((current) => ({ ...current, report: tab.value }));
-              }
-            }}
-          >
-            {tab.label}
-          </button>
-        ))}
+      <div className="reports-tabs-row">
+        <div className="reports-tabs" role="tablist" aria-label="Reports">
+          {reportTabs.map((tab) => {
+            const Icon = reportTabIcons[tab.value];
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={activeReport === tab.value}
+                className={activeReport === tab.value ? 'is-active' : ''}
+                onClick={() => {
+                  if (tab.value === 'overview') {
+                    openOverview();
+                  } else {
+                    setActiveReport(tab.value);
+                    setFilters((current) => ({ ...current, report: tab.value }));
+                  }
+                }}
+              >
+                <Icon size={16} aria-hidden="true" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+        {activeReport === 'overview' ? (
+          <div className="reports-range" ref={filterBarRef}>
+            <FilterMenu
+              id="reports-range-filter"
+              label="Show records from"
+              value={overviewRange}
+              options={overviewRanges}
+              isOpen={openFilter === 'range'}
+              onToggle={() => setOpenFilter((current) => (current === 'range' ? '' : 'range'))}
+              onSelect={(value) => {
+                selectOverviewRange(value);
+                setOpenFilter('');
+              }}
+            />
+          </div>
+        ) : null}
       </div>
 
       {activeReport === 'overview' ? null : (
@@ -893,40 +805,38 @@ export default function Reports() {
       )}
 
       {activeReport === 'overview' ? (
-        <div className="reports-overview-layout">
+        <div className={`reports-overview-layout${isTrendExpanded ? ' is-trend-expanded' : ''}`}>
           <div className="reports-overview-charts">
             <article className="reports-visual-card reports-visual-trend">
-              <header>
-                <h3>Access Trend</h3>
-                <div className="reports-visual-legend" aria-label="Trend legend">
-                  <span><i className="is-granted" />Granted</span>
-                  <span><i className="is-denied" />Denied</span>
-                </div>
-              </header>
-              <AccessTrendChart rows={isLoading ? [] : activity?.rows || []} />
+              <ReportsTrendChart key={overviewRange} range={overviewRange} dateFrom={filters.dateFrom} rows={report ? activity?.rows || [] : null} isLoading={isLoading}
+                isExpanded={isTrendExpanded} onToggleExpand={() => setIsTrendExpanded((current) => !current)} />
             </article>
-            <div className="reports-overview-bottom">
-              <article className="reports-visual-card reports-visual-methods">
-                <header>
-                  <h3>Access Methods</h3>
-                </header>
-                <AccessMethodChart rows={isLoading ? [] : activity?.rows || []} />
-              </article>
-              <article className="reports-visual-card reports-visual-role">
-                <header>
-                  <h3>Access by Role</h3>
-                </header>
-                <AccessRoleChart rows={isLoading ? [] : activity?.rows || []} />
-              </article>
-            </div>
+            {isTrendExpanded ? null : (
+              <div className="reports-overview-bottom">
+                <article className="reports-visual-card reports-visual-methods">
+                  <header>
+                    <h3>Access Methods</h3>
+                  </header>
+                  <AccessMethodChart rows={isLoading ? [] : activity?.rows || []} />
+                </article>
+                <article className="reports-visual-card reports-visual-role">
+                  <header>
+                    <h3>Access by Role</h3>
+                  </header>
+                  <AccessRoleChart rows={isLoading ? [] : activity?.rows || []} />
+                </article>
+              </div>
+            )}
           </div>
-          <ExtendedAccessPanel
-            rows={isLoading ? [] : extendedAccess?.rows || []}
-            onViewAll={() => {
-              setActiveReport('extended');
-              setFilters((current) => ({ ...current, report: 'extended' }));
-            }}
-          />
+          {isTrendExpanded ? null : (
+            <ExtendedAccessPanel
+              rows={isLoading ? [] : extendedAccess?.rows || []}
+              onViewAll={() => {
+                setActiveReport('extended');
+                setFilters((current) => ({ ...current, report: 'extended' }));
+              }}
+            />
+          )}
         </div>
       ) : null}
 

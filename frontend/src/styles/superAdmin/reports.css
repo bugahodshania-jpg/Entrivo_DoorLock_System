@@ -24,6 +24,74 @@
   color: #0c4b2d;
 }
 
+.reports-page .reports-overview-card {
+  padding-right: 14px;
+}
+
+.reports-overview-card .reports-summary-button {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.reports-overview-card .dashboard-summary-copy {
+  gap: 6px;
+}
+
+.reports-overview-card .dashboard-summary-copy .dashboard-summary-label {
+  color: #24352e;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.reports-overview-card .dashboard-summary-copy strong {
+  font-size: 26px;
+}
+
+.dashboard-summary-copy .reports-card-trend {
+  font-size: 12px;
+  gap: 4px;
+  line-height: 1.25;
+}
+
+.reports-card-trend > span {
+  align-items: center;
+  display: inline-flex;
+  gap: 3px;
+}
+
+.dashboard-summary-copy .reports-card-trend > span {
+  font-size: 12px;
+}
+
+.dashboard-summary-copy .reports-card-trend .is-good {
+  color: #0c7a43;
+}
+
+.dashboard-summary-copy .reports-card-trend .is-bad {
+  color: #b42318;
+}
+
+.dashboard-summary-copy .reports-card-trend .is-flat {
+  color: #606b76;
+}
+
+.reports-card-spark {
+  align-self: flex-end; /* leaves the top corner to the card's icon */
+  flex: 0 1 84px;
+  height: auto;
+  min-width: 0;
+  overflow: visible;
+}
+
+.reports-card-spark path {
+  fill: none;
+  stroke: #b7cec0;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
 .reports-card .dashboard-panel-header {
   align-items: center;
   margin-bottom: 18px;
@@ -88,23 +156,79 @@
   color: #0c4b2d;
 }
 
-.reports-tabs {
+.reports-tabs-row {
+  align-items: center;
   border-bottom: 1px solid #e2e8e5;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 0 16px;
+  justify-content: space-between;
   margin-top: -4px;
+  min-width: 0;
+}
+
+.reports-tabs {
+  align-self: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* The overview's date range: a green button that opens the shared filter menu. */
+.reports-range {
+  margin: 4px 0;
+}
+
+.reports-range .manage-users-role-tabs {
+  z-index: 15; /* above the charts, below the sticky top bar (20) */
+}
+
+.reports-range .manage-users-status-filter .manage-users-role-tab-trigger,
+.reports-range .manage-users-status-filter .manage-users-role-tab-trigger:hover:not(:disabled),
+.reports-range .manage-users-status-filter .manage-users-role-tab-trigger.is-open {
+  background: #0c4b2d;
+  border-color: #0c4b2d;
+  border-radius: 2px;
+  color: #ffffff;
+  min-width: 0;
+  width: 132px;
+}
+
+.reports-range .manage-users-status-filter .manage-users-role-tab-trigger:hover:not(:disabled) {
+  background: #08371f;
+}
+
+.reports-range .manage-users-status-filter .manage-users-role-tab-trigger:focus-visible {
+  outline: 2px solid #0c4b2d;
+  outline-offset: 2px;
+}
+
+.reports-range .manage-users-status-filter .manage-users-role-tab-trigger-label,
+.reports-range .manage-users-status-filter .manage-users-role-tab-chevron {
+  color: #ffffff;
+}
+
+.reports-range .manage-users-status-filter .manage-users-role-tab-menu {
+  border-radius: 2px;
+  left: auto;
+  min-width: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  width: 160px;
 }
 
 .reports-tabs button {
+  align-items: center;
   background: transparent;
   border: 0;
   border-bottom: 2px solid transparent;
   color: #5d6d66;
   cursor: pointer;
+  display: inline-flex;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
+  gap: 6px;
   margin-bottom: -1px;
   padding: 8px 12px;
 }
@@ -271,6 +395,10 @@
   grid-template-columns: minmax(0, 1.35fr) minmax(460px, 1fr);
 }
 
+.reports-overview-layout.is-trend-expanded {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .reports-overview-charts {
   display: grid;
   gap: 14px;
@@ -348,26 +476,185 @@
   gap: 6px;
 }
 
+.reports-visual-trend header {
+  flex-wrap: wrap;
+}
+
+.reports-trend-tools {
+  align-items: center;
+  border-top: 1px solid #eef3f1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.reports-trend-chart + .reports-trend-live + .reports-trend-tools {
+  margin-top: 8px;
+}
+
+.reports-trend-control .reports-visual-legend {
+  margin-right: 6px;
+}
+
+.reports-trend-control.is-period > span {
+  margin-right: 0;
+  min-width: 92px;
+  text-align: center;
+}
+
+/* Sideways drags scroll through the periods; vertical ones still scroll the page. */
+.reports-trend-chart {
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.reports-trend-series.is-next {
+  animation: reports-trend-next 180ms ease-out;
+}
+
+.reports-trend-series.is-previous {
+  animation: reports-trend-previous 180ms ease-out;
+}
+
+@keyframes reports-trend-next {
+  from { opacity: 0; transform: translateX(32px); }
+}
+
+@keyframes reports-trend-previous {
+  from { opacity: 0; transform: translateX(-32px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reports-trend-series { animation: none !important; }
+  .reports-trend-track { transition: none !important; }
+}
+
+.reports-trend-track.is-settling {
+  transition: transform 200ms ease-out;
+}
+
+/* A white hand with a brand green edge, so it shows on the pale chart: open
+   to drag, closed while dragging. On a dot it is the normal arrow. */
+.reports-trend-chart {
+  cursor: default;
+}
+
+.reports-trend-chart.is-draggable:not(.is-on-dot) {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='-1.5 -1.5 27 27' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg fill='%230c4b2d' stroke='%230c4b2d' stroke-width='3.6'%3E%3Cpath d='M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15'/%3E%3C/g%3E%3Cg fill='%23fff' stroke='%23fff' stroke-width='1.6'%3E%3Cpath d='M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15'/%3E%3Cpath d='M7 8H17V18H7z'/%3E%3C/g%3E%3Cpath d='M18 11V7M14 10.5V6M10 11V6.5' stroke='%230c4b2d' stroke-width='1.1'/%3E%3C/svg%3E") 16 16, grab;
+}
+
+.reports-trend-chart.is-draggable.is-dragging,
+.reports-trend-chart.is-dragging.is-on-dot,
+.reports-trend-chart.is-dragging {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='-1.5 -1.5 27 27' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg fill='%230c4b2d' stroke='%230c4b2d' stroke-width='3.6'%3E%3Cpath d='M18 11.5V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1.4M14 10V8a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2M10 9.9V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v5M6 14a2 2 0 0 0-2-2a2 2 0 0 0-2 2M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0'/%3E%3C/g%3E%3Cg fill='%23fff' stroke='%23fff' stroke-width='1.6'%3E%3Cpath d='M18 11.5V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1.4M14 10V8a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2M10 9.9V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v5M6 14a2 2 0 0 0-2-2a2 2 0 0 0-2 2M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0'/%3E%3Cpath d='M5 13L8 10H17V18H5z'/%3E%3C/g%3E%3Cpath d='M18 11.5V9.5M14 10.5V8.5M10 10.5V9.5M6 14.5V13.5' stroke='%230c4b2d' stroke-width='1.1'/%3E%3C/svg%3E") 16 16, grabbing;
+}
+
+/* Each period has its own scale, so the numbers step back while two are in view. */
+.reports-chart-axis {
+  transition: opacity 120ms ease;
+}
+
+.reports-trend-chart.is-dragging .reports-chart-axis {
+  opacity: 0.25;
+}
+
+.reports-trend-tooltip .is-hint {
+  fill: #a9c2b5;
+  font-size: 10px;
+}
+
+.reports-trend-control {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+}
+
+.reports-trend-control > span {
+  color: #415249;
+  font-size: 12px;
+  font-weight: 650;
+  margin-right: 4px;
+  min-width: 46px;
+  text-align: right;
+}
+
+.reports-trend-control button {
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid #e2e8e5;
+  border-radius: 2px;
+  color: #0c4b2d;
+  cursor: pointer;
+  display: inline-flex;
+  height: 28px;
+  justify-content: center;
+  padding: 0;
+  width: 28px;
+}
+
+.reports-trend-control button:hover:not(:disabled) {
+  background: #e7f2ec;
+}
+
+.reports-trend-control button:focus-visible {
+  outline: 2px solid #0c4b2d;
+  outline-offset: 2px;
+}
+
+.reports-trend-control button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+/* Legend keys copy the lines: a line with a dot, and a dashed line. */
 .reports-visual-legend i {
-  border-radius: 99px;
+  background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat;
   display: inline-block;
-  height: 3px;
-  width: 16px;
+  height: 8px;
+  position: relative;
+  width: 18px;
 }
 
 .reports-visual-legend i.is-granted {
-  background: #1f6f62;
+  color: #0c4b2d;
+}
+
+.reports-visual-legend i.is-granted::after {
+  background: currentColor;
+  border-radius: 50%;
+  content: '';
+  height: 8px;
+  left: 5px;
+  position: absolute;
+  top: 0;
+  width: 8px;
 }
 
 .reports-visual-legend i.is-denied {
-  background: repeating-linear-gradient(90deg, #8aa39a 0 4px, transparent 4px 7px);
+  background: repeating-linear-gradient(90deg, #7b8781 0 4px, transparent 4px 7px) center / 100% 2px no-repeat;
+}
+
+.reports-trend-chart:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.reports-trend-chart:focus-visible {
+  outline: 2px solid #0c4b2d;
+  outline-offset: 2px;
 }
 
 .reports-trend-chart {
   display: block;
-  flex: 1;
-  min-height: 200px;
+  height: 220px;
   width: 100%;
+}
+
+/* About the height of the charts it replaces. */
+.reports-trend-chart.is-expanded {
+  height: clamp(300px, 62vh, 520px);
 }
 
 .reports-chart-grid {
@@ -385,6 +672,10 @@
   text-anchor: middle;
 }
 
+.reports-chart-label.is-empty {
+  font-size: 13px;
+}
+
 .reports-chart-axis {
   text-anchor: end;
 }
@@ -392,18 +683,62 @@
 .reports-trend-granted,
 .reports-trend-denied {
   fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2.5;
+  stroke-linejoin: miter;
+  stroke-width: 2;
 }
 
 .reports-trend-granted {
-  stroke: #1f6f62;
+  stroke: #0c4b2d;
 }
 
 .reports-trend-denied {
-  stroke: #8aa39a;
-  stroke-dasharray: 5 5;
+  stroke: #7b8781;
+  stroke-dasharray: 5 4;
+  stroke-width: 1.5;
+}
+
+.reports-trend-dot {
+  fill: #0c4b2d;
+  stroke: #ffffff;
+  stroke-width: 1.5;
+}
+
+.reports-trend-dot.is-denied {
+  fill: #7b8781;
+}
+
+.reports-trend-active {
+  pointer-events: none;
+}
+
+.reports-trend-crosshair {
+  stroke: #0c4b2d;
+  stroke-opacity: 0.35;
+  stroke-width: 1;
+}
+
+.reports-trend-tooltip rect {
+  fill: #08281c;
+}
+
+.reports-trend-tooltip text {
+  fill: #d5e2db;
+  font-size: 11px;
+}
+
+.reports-trend-tooltip .is-date,
+.reports-trend-tooltip tspan {
+  fill: #ffffff;
+  font-weight: 700;
+}
+
+.reports-trend-live {
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
 }
 
 .reports-method-chart {
@@ -416,7 +751,7 @@
   padding-top: 8px;
 }
 
-.reports-method-chart > div {
+.reports-method-item {
   align-items: center;
   display: flex;
   flex-direction: column;
@@ -426,7 +761,7 @@
   min-width: 0;
 }
 
-.reports-method-chart strong {
+.reports-method-item strong {
   color: #08281c;
   font-size: 12px;
 }
@@ -454,6 +789,66 @@
 .reports-method-chart small {
   color: #3b5b47;
   font-size: 12px;
+}
+
+/* Hover, tap or focus details, matching the Access Trend tooltip. */
+.reports-method-chart,
+.reports-role-chart {
+  position: relative;
+}
+
+.reports-method-item,
+.reports-role-chart li,
+.reports-role-pie path {
+  transition: opacity 120ms ease;
+}
+
+.reports-method-item.is-dimmed,
+.reports-role-chart li.is-dimmed,
+.reports-role-pie path.is-dimmed {
+  opacity: 0.45;
+}
+
+.reports-method-item:focus,
+.reports-role-chart li:focus,
+.reports-role-pie :focus {
+  outline: none;
+}
+
+.reports-method-item:focus-visible,
+.reports-role-chart li:focus-visible {
+  outline: 2px solid #0c4b2d;
+  outline-offset: 2px;
+}
+
+.reports-role-pie text {
+  pointer-events: none;
+}
+
+.reports-chart-tooltip {
+  background: #08281c;
+  border-radius: 2px;
+  color: #d5e2db;
+  display: grid;
+  font-size: 11px;
+  gap: 2px;
+  line-height: 1.25;
+  padding: 7px 10px;
+  pointer-events: none;
+  position: absolute;
+  transform: translate(12px, -50%);
+  white-space: nowrap;
+  z-index: 5;
+}
+
+.reports-chart-tooltip.is-left {
+  transform: translate(calc(-100% - 12px), -50%);
+}
+
+.reports-chart-tooltip strong,
+.reports-chart-tooltip b {
+  color: #ffffff;
+  font-weight: 700;
 }
 
 .reports-role-chart {
@@ -538,7 +933,7 @@
 }
 
 .reports-extended-col-user {
-  width: 32%;
+  width: 36%;
 }
 
 .reports-extended-col-end,
@@ -547,11 +942,11 @@
 }
 
 .reports-extended-col-by {
-  width: 15%;
+  width: 12%;
 }
 
 .reports-extended-col-status {
-  width: 21%;
+  width: 20%;
 }
 
 .reports-extended-panel th {
@@ -568,7 +963,7 @@
 
 .reports-extended-panel th:first-child {
   border-radius: 4px 0 0 4px;
-  padding-left: 16px;
+  padding-left: 8px;
 }
 
 .reports-extended-panel th:last-child {
@@ -584,7 +979,7 @@
 }
 
 .reports-extended-panel td:first-child {
-  padding-left: 16px;
+  padding-left: 8px;
 }
 
 .reports-extended-panel td:last-child,
@@ -663,6 +1058,23 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.reports-person-avatar {
+  align-items: center;
+  background: #e6ebe9;
+  border-radius: 50%;
+  color: #8a9892;
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 32px;
+  justify-content: center;
+  width: 32px;
+}
+
+.reports-person-avatar svg {
+  fill: currentColor;
+  stroke: none;
 }
 
 .reports-person > span {
@@ -747,6 +1159,10 @@
     overflow-x: auto;
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
+  }
+
+  .reports-range {
+    margin: 8px 0 8px auto;
   }
 
   .reports-tabs button {

@@ -1,4 +1,6 @@
 import {
+  Database,
+  DoorClosed,
   Eye,
   EyeOff,
   Fingerprint,
@@ -8,6 +10,7 @@ import {
   RefreshCcw,
   Save,
   ShieldCheck,
+  Siren,
   UserCircle,
   X,
 } from 'lucide-react';
@@ -19,6 +22,8 @@ import ErrorNoticeModal from '../../components/ErrorNoticeModal';
 import { DoorControlPanel } from '../../components/DoorStatusCard';
 import OverrideCardsTab from '../../components/OverrideCardsTab';
 import { useDoorStatus } from '../../hooks/useDoorStatus';
+import { userHasPrivilege } from '../../utils/privileges';
+import SensorMemory from './SensorMemory';
 import '../../styles/superAdmin/dashboard.css';
 import '../../styles/superAdmin/settings.css';
 import '../../styles/superAdmin/rfid.css';
@@ -44,6 +49,7 @@ const settingsTabByHash = {
   '#door-control': 'door',
   '#emergency-card': 'emergency',
   '#override-cards': 'override',
+  '#sensor-memory': 'sensor',
 };
 
 const settingsHashByTab = Object.fromEntries(
@@ -113,15 +119,18 @@ export default function Settings({ user }) {
 
   const tabs = useMemo(
     () => [
-      { key: 'admin', label: 'Admin information' },
-      { key: 'access', label: 'Access policy' },
-      { key: 'door', label: 'Door control' },
+      { key: 'admin', label: 'Admin information', icon: UserCircle },
+      { key: 'access', label: 'Access policy', icon: ShieldCheck },
+      { key: 'door', label: 'Door control', icon: DoorClosed },
       // Only a Super Admin can view or change the emergency card.
-      ...(user?.role === 'super_admin' ? [{ key: 'emergency', label: 'Emergency card' }] : []),
+      ...(user?.role === 'super_admin' ? [{ key: 'emergency', label: 'Emergency card', icon: Siren }] : []),
       // Override access cards (card + fingerprint): Super Admin only too.
-      ...(user?.role === 'super_admin' ? [{ key: 'override', label: 'Override cards' }] : []),
+      ...(user?.role === 'super_admin' ? [{ key: 'override', label: 'Override cards', icon: IdCard }] : []),
+      // The Sensor Memory module, for the same accounts that can open its page.
+      ...(user?.role === 'super_admin' && userHasPrivilege(user, 'fingerprint')
+        ? [{ key: 'sensor', label: 'Sensor memory', icon: Database }] : []),
     ],
-    [user?.role],
+    [user],
   );
   // A tab this account cannot open (e.g. #emergency-card for an Admin) shows the first one.
   const shownTab = tabs.some((tab) => tab.key === activeTab) ? activeTab : 'admin';
@@ -652,6 +661,7 @@ export default function Settings({ user }) {
             aria-selected={shownTab === tab.key}
             onClick={() => handleSelectTab(tab.key)}
           >
+            <tab.icon size={16} aria-hidden="true" />
             {tab.label}
           </button>
         ))}
@@ -1069,6 +1079,8 @@ export default function Settings({ user }) {
         {shownTab === 'emergency' ? <EmergencyCardTab user={user} /> : null}
 
         {shownTab === 'override' ? <OverrideCardsSettingsTab user={user} /> : null}
+
+        {shownTab === 'sensor' ? <SensorMemory user={user} isEmbedded /> : null}
       </section>
       <ErrorNoticeModal
         open={Boolean(adminProfileError)}

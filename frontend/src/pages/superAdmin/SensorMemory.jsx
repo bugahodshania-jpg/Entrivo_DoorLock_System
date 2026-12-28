@@ -231,7 +231,8 @@ function SlotModal({ row, inventory, deviceId, template, loadingTemplate, templa
   );
 }
 
-export default function SensorMemory({ user: currentUser } = {}) {
+// isEmbedded shows it as a tab inside Settings, which already has the page's <main>.
+export default function SensorMemory({ user: currentUser, isEmbedded = false } = {}) {
   const confirmAction = useActionConfirm();
   const actorId = currentUser?.id;
   const [deviceId, setDeviceId] = useState('');
@@ -426,8 +427,10 @@ export default function SensorMemory({ user: currentUser } = {}) {
     { label: 'Mapping Differences', value: inventory ? missingCount : '—', detail: 'Sensor only, database only or conflict', icon: AlertCircle },
   ];
 
+  const Wrapper = isEmbedded ? 'div' : 'main';
+
   return (
-    <main className="admin-dashboard sensor-memory-page" aria-label="Sensor memory">
+    <Wrapper className={isEmbedded ? 'sensor-memory-page' : 'admin-dashboard sensor-memory-page'} role={isEmbedded ? 'tabpanel' : undefined} aria-label="Sensor memory">
       <section className="sensor-memory-summary" aria-label="Sensor memory summary">
         {summaryCards.map(({ label, value, detail, icon: Icon }) => <article className="dashboard-summary-card" key={label}><div className="dashboard-summary-icon"><Icon size={26} aria-hidden="true" /></div><div className="dashboard-summary-copy"><span className="dashboard-summary-label">{label}</span><strong>{loading ? '—' : value}</strong><small>{detail}</small></div></article>)}
       </section>
@@ -462,6 +465,6 @@ export default function SensorMemory({ user: currentUser } = {}) {
         <p className="sensor-memory-footnote">Mapped means a database record uses this slot ID. A template matches only after its actual sensor bytes have been read and compared with a valid database backup. Failed or cancelled enrollments roll back the database job and clear incomplete Sensor A templates when possible; use Delete slot or Erase if a sensor-only leftover remains.</p>
       </section>
       {selectedRow ? <SlotModal key={`${deviceId}:${selectedRow.slot_id}`} row={selectedRow} inventory={inventory} deviceId={deviceId} template={template?.job_id === templateJobId ? template : null} loadingTemplate={loadingTemplate} templateError={templateError} activeJob={job} onReadTemplate={(slotId) => performAction('read_template', slotId)} onClose={closeModal} busy={busy} door={door} sensorBusy={sensorBusy} sensorBusyReason={sensorBusyReason} /> : null}
-    </main>
+    </Wrapper>
   );
 }

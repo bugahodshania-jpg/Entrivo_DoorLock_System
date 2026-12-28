@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Clock, Expand, Eye, MoreVertical, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Check, Clock, Expand, Eye, MoreVertical, Search, Trash2, X } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import DeleteRequestModal from '../../components/DeleteRequestModal';
 import DeleteRequestToast from '../../components/DeleteRequestToast';
@@ -314,18 +314,29 @@ export default function PendingRegistrations({ user }) {
   return (
     <>
     <main className="admin-dashboard rfid-page pending-registrations-page" aria-label="Pending registration">
-      <section className="manage-users-summary-grid rfid-summary-grid" aria-label="Pending registration summary">
-        <article className="dashboard-summary-card rfid-summary-card">
-          <div className="dashboard-summary-icon" aria-hidden="true">
-            <Clock size={28} strokeWidth={2.4} />
-          </div>
-          <div className="dashboard-summary-copy">
-            <span className="dashboard-summary-label">Waiting for approval</span>
-            <strong>{isLoading ? '--' : registrations.length}</strong>
-            <small>Student accounts that are not active yet</small>
-          </div>
-        </article>
-      </section>
+      <div className="pending-registrations-top">
+        <section className="manage-users-summary-grid rfid-summary-grid" aria-label="Pending registration summary">
+          <article className="dashboard-summary-card rfid-summary-card">
+            <div className="dashboard-summary-icon" aria-hidden="true">
+              <Clock size={28} strokeWidth={2.4} />
+            </div>
+            <div className="dashboard-summary-copy">
+              <span className="dashboard-summary-label">Waiting for approval</span>
+              <strong>{isLoading ? '--' : registrations.length}</strong>
+              <small>Student accounts that are not active yet</small>
+            </div>
+          </article>
+        </section>
+        {userHasPrivilege(user, 'manage_users') ? (
+          <a
+            className="manage-users-register-button is-link"
+            href={`/${user?.role === 'super_admin' ? 'super-admin' : 'admin'}/manage-users`}
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+            Back to Manage Users
+          </a>
+        ) : null}
+      </div>
 
       <section className="dashboard-recent-card rfid-card">
         <div className="dashboard-panel-header pending-registrations-header">
