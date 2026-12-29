@@ -40,8 +40,8 @@
   font-weight: 500;
   gap: 8px;
   justify-content: center;
-  min-height: 36px;
-  padding: 9px 12px;
+  min-height: 30px;
+  padding: 5px 12px;
 }
 
 .settings-primary-button {
@@ -435,8 +435,8 @@
   gap: 10px;
   justify-content: center;
   margin-top: 18px;
-  min-height: 44px;
-  padding: 10px 14px;
+  min-height: 30px;
+  padding: 5px 12px;
   width: 100%;
 }
 

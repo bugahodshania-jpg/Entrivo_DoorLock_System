@@ -11,7 +11,7 @@
 .ocard-body { background: #fff; border: 1px solid #e3ebe6; border-radius: 4px; display: grid; gap: 12px; padding: 14px; }
 .ocard-body h4 { color: #10251d; font-size: 13px; font-weight: 700; margin: 0; }
 .ocard-list-head { align-items: center; display: flex; gap: 10px; justify-content: space-between; }
-.ocard-list-head .settings-primary-button { box-sizing: border-box; height: 34px; min-height: 34px; padding: 0 14px; }
+.ocard-list-head .settings-primary-button { box-sizing: border-box; height: 30px; min-height: 30px; padding: 0 14px; }
 .ocard-empty { background: #f7faf8; border: 1px dashed #d7e4de; border-radius: 4px; color: #5c6b76; padding: 12px 14px; }
 
 .ocard-list { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }

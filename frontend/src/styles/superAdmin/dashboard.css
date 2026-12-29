@@ -278,7 +278,6 @@
   min-width: 0;
 }
 
-.dashboard-chart-card,
 .dashboard-recent-card,
 .dashboard-schedule-card {
   background: #ffffff;
@@ -324,128 +323,31 @@
   margin: 4px 0 0;
 }
 
-.dashboard-chart-tools {
-  align-items: center;
-  display: flex;
-  flex: 0 0 auto;
-  gap: 12px;
+/* Access Summary uses the Reports trend chart (reports.css). It fills the height of
+   its row, and takes the whole row when expanded. */
+.dashboard-access-summary .reports-trend-chart:not(.is-expanded) {
+  flex: 1 0 220px;
+  height: auto;
+  min-height: 220px;
 }
 
-.dashboard-chart-actions {
-  align-items: center;
-  background: #f3f7f5;
-  border: 1px solid #dfe8e3;
-  border-radius: 4px;
-  display: inline-flex;
-  flex: 0 0 auto;
-  gap: 2px;
-  padding: 3px;
+/* On phones the date filter moves to its own line, at the right. */
+.dashboard-access-summary header .reports-trend-control {
+  flex-wrap: wrap;
+  row-gap: 8px;
 }
 
-.dashboard-chart-actions button {
-  background: transparent;
-  border: 0;
-  border-radius: 3px;
-  color: #5b6b64;
-  cursor: pointer;
-  font: inherit;
-  font-size: 11px;
-  font-weight: 700;
-  min-height: 26px;
-  padding: 5px 9px;
+.dashboard-access-summary .reports-range {
+  margin: 0 0 0 auto;
+  padding-left: 4px;
 }
 
-.dashboard-chart-actions button.is-active {
-  background: #ffffff;
-  box-shadow: 0 1px 4px rgba(16, 37, 29, 0.08);
-  color: #0c4b2d;
+.dashboard-top-row:has(> .dashboard-access-summary.is-expanded) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.dashboard-chart-legend {
-  align-items: center;
-  display: flex;
-  flex: 0 0 auto;
-  gap: 12px;
-}
-
-.dashboard-chart-legend span {
-  align-items: center;
-  color: #415249;
-  display: inline-flex;
-  flex-direction: row;
-  font-size: 11px;
-  font-weight: 700;
-  gap: 5px;
-  text-transform: none;
-}
-
-.dashboard-chart-legend b {
-  border-radius: 2px;
-  display: inline-block;
-  height: 8px;
-  width: 8px;
-}
-
-.dashboard-legend-granted {
-  background: #0c7a43;
-}
-
-.dashboard-legend-denied {
-  background: #d64b4b;
-}
-
-.dashboard-bar-chart {
-  height: 248px;
-  width: 100%;
-}
-
-.dashboard-bar-chart svg {
-  display: block;
-  height: 100%;
-  overflow: visible;
-  width: 100%;
-}
-
-.dashboard-chart-grid-line,
-.dashboard-chart-axis {
-  stroke: #e8efeb;
-  stroke-width: 1;
-}
-
-.dashboard-chart-axis {
-  stroke: #d7e1dc;
-}
-
-.dashboard-chart-axis-label {
-  fill: #8a9690;
-  font-size: 10px;
-  font-weight: 600;
-}
-
-.dashboard-chart-bar {
-  transition: opacity 0.15s ease;
-}
-
-.dashboard-bar-chart:hover .dashboard-chart-bar {
-  opacity: 0.72;
-}
-
-.dashboard-bar-chart .dashboard-chart-bar:hover {
-  opacity: 1;
-}
-
-.dashboard-chart-bar-granted {
-  fill: #0c7a43;
-}
-
-.dashboard-chart-bar-denied {
-  fill: #d64b4b;
-}
-
-.dashboard-chart-label {
-  fill: #65756e;
-  font-size: 10px;
-  font-weight: 700;
+.dashboard-access-summary.is-expanded ~ .dashboard-schedule-card {
+  display: none;
 }
 
 .dashboard-schedule-card {
@@ -583,8 +485,8 @@
   font-weight: 500;
   justify-content: center;
   margin-top: auto;
-  min-height: 34px;
-  padding: 9px 12px;
+  min-height: 30px;
+  padding: 5px 12px;
   text-decoration: none;
 }
 
@@ -615,7 +517,7 @@
   align-items: center;
   background: #ffffff;
   border: 1px solid #cfe0d7;
-  border-radius: 8px;
+  border-radius: 4px;
   color: #0c4b2d;
   cursor: pointer;
   display: inline-flex;
@@ -624,8 +526,8 @@
   font-size: 13px;
   font-weight: 700;
   gap: 8px;
-  height: 34px;
-  padding: 0 14px;
+  height: 30px;
+  padding: 0 12px;
 }
 
 .dashboard-export-button:hover,
@@ -983,24 +885,6 @@
   .dashboard-panel-header {
     flex-direction: column;
   }
-
-  .dashboard-chart-tools {
-    align-items: stretch;
-    flex-direction: column;
-    width: 100%;
-  }
-
-  .dashboard-chart-actions {
-    width: 100%;
-  }
-
-  .dashboard-chart-actions button {
-    flex: 1;
-  }
-
-  .dashboard-bar-chart {
-    height: 220px;
-  }
 }
 
 @media (max-width: 480px) {
@@ -1011,7 +895,6 @@
   .admin-dashboard-hero,
   .admin-identity,
   .dashboard-summary-card,
-  .dashboard-chart-card,
   .dashboard-recent-card,
   .dashboard-schedule-card,
   .admin-rbac-panel {

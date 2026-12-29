@@ -1800,3 +1800,18 @@
     opacity: 0;
   }
 }
+
+/* The campus outline from the login page, above the profile row, under a softly glowing curve.
+   The gradient is the sidebar green, see-through, to keep the outline's lines soft.
+   Every portal has it. Hidden when the sidebar is collapsed or too short to show it below the links. */
+@media (min-height: 620px) {
+  .super-admin-layout:not(.is-sidebar-collapsed) .super-admin-sidebar {
+    background-image:
+      url('../../assets/images/sidebar-curve.svg'),
+      linear-gradient(rgb(8 40 28 / 0.4), rgb(8 40 28 / 0.4)),
+      url('../../assets/images/outline_csucc.png');
+    background-position: center bottom 184px, 0 0, right bottom 56px;
+    background-repeat: no-repeat;
+    background-size: 100% auto, 100% 100%, 325px auto;
+  }
+}

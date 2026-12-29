@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import axiosClient from '../../api/axiosClient';
+import AccessSummaryCard from '../../components/AccessSummaryCard';
 import TableEmptyState from '../../components/TableEmptyState';
 import { portalHref } from '../../utils/privileges';
 import '../../styles/superAdmin/dashboard.css';
@@ -19,60 +20,16 @@ const initialDashboardSummary = {
   deniedToday: 0,
 };
 
-const chartWidth = 640;
-const chartHeight = 240;
-const chartPadding = {
-  top: 16,
-  right: 4,
-  bottom: 32,
-  left: 26,
-};
-
 function formatNumber(value) {
   return new Intl.NumberFormat('en-US').format(Number(value) || 0);
 }
 
-function getNiceMax(value) {
-  const safeValue = Math.max(1, Number(value) || 0);
-
-  if (safeValue <= 4) {
-    return 4;
-  }
-
-  const magnitude = 10 ** Math.floor(Math.log10(safeValue));
-  const normalized = safeValue / magnitude;
-
-  if (normalized <= 1) return magnitude;
-  if (normalized <= 2) return 2 * magnitude;
-  if (normalized <= 5) return 5 * magnitude;
-
-  return 10 * magnitude;
-}
-
-function getYTicks(maxValue, tickCount = 4) {
-  return Array.from({ length: tickCount + 1 }, (_, index) =>
-    Math.round((maxValue / tickCount) * index),
-  );
-}
-
-function getBarLayout(dataLength) {
-  const plotWidth = chartWidth - chartPadding.left - chartPadding.right;
-  const groupWidth = plotWidth / Math.max(dataLength, 1);
-  const clusterWidth = Math.min(groupWidth * 0.72, 56);
-  const barGap = 3;
-  const barWidth = Math.max((clusterWidth - barGap) / 2, 6);
-
-  return { groupWidth, clusterWidth, barGap, barWidth };
-}
-
 export default function SuperAdminDashboard() {
   const [summary, setSummary] = useState(initialDashboardSummary);
-  const [accessTrend, setAccessTrend] = useState([]);
-  const [todayAccessTrend, setTodayAccessTrend] = useState([]);
+  const [accessHistory, setAccessHistory] = useState(null);
   const [todaySchedules, setTodaySchedules] = useState([]);
   const [recentAccessLogs, setRecentAccessLogs] = useState([]);
   const [overrideRequests, setOverrideRequests] = useState([]);
-  const [chartRange, setChartRange] = useState('week');
   const [isSummaryLoading, setIsSummaryLoading] = useState(true);
 
   useEffect(() => {
@@ -91,8 +48,7 @@ export default function SuperAdminDashboard() {
           ...initialDashboardSummary,
           ...response.data.summary,
         });
-        setAccessTrend(response.data.accessTrend || []);
-        setTodayAccessTrend(response.data.todayAccessTrend || []);
+        setAccessHistory(response.data.accessHistory || null);
         setTodaySchedules(response.data.todaySchedules || []);
         setRecentAccessLogs((response.data.recentAccessLogs || []).slice(0, 5));
         setOverrideRequests(response.data.overrideRequests || response.data.pendingOverrides || []);
@@ -101,8 +57,7 @@ export default function SuperAdminDashboard() {
         // A failed background refresh keeps the last data on screen.
         if (isActive && !hasLoaded) {
           setSummary(initialDashboardSummary);
-          setAccessTrend([]);
-          setTodayAccessTrend([]);
+          setAccessHistory(null);
           setTodaySchedules([]);
           setRecentAccessLogs([]);
           setOverrideRequests([]);
@@ -159,21 +114,6 @@ export default function SuperAdminDashboard() {
     ],
     [summary.deniedToday, summary.grantedAccess],
   );
-  const chartData = chartRange === 'today' ? todayAccessTrend : accessTrend;
-  const chartSubtitle =
-    chartRange === 'today'
-      ? 'Granted and denied access by time today'
-      : 'Granted and denied access over the last 7 days';
-  const rawMax = Math.max(
-    0,
-    ...chartData.flatMap((item) => [Number(item.granted) || 0, Number(item.denied) || 0]),
-  );
-  const maxChartValue = getNiceMax(rawMax);
-  const yTicks = getYTicks(maxChartValue);
-  const plotHeight = chartHeight - chartPadding.top - chartPadding.bottom;
-  const baselineY = chartHeight - chartPadding.bottom;
-  const { groupWidth, clusterWidth, barGap, barWidth } = getBarLayout(chartData.length);
-
   return (
     <main className="admin-dashboard" aria-label="Super admin dashboard">
       <section className="dashboard-summary-grid" aria-label="System summary">
@@ -228,121 +168,7 @@ export default function SuperAdminDashboard() {
       <section className="dashboard-insights-grid" aria-label="Access and schedule summary">
         <div className="dashboard-insights-main">
           <div className="dashboard-top-row">
-            <article className="dashboard-chart-card">
-              <div className="dashboard-panel-header">
-                <div>
-                  <span>Access Summary</span>
-                  <p>{chartSubtitle}</p>
-                </div>
-                <div className="dashboard-chart-tools">
-                  <div className="dashboard-chart-legend" aria-label="Chart legend">
-                    <span>
-                      <b className="dashboard-legend-granted" />
-                      Granted
-                    </span>
-                    <span>
-                      <b className="dashboard-legend-denied" />
-                      Denied
-                    </span>
-                  </div>
-                  <div className="dashboard-chart-actions" aria-label="Chart filters">
-                    <button
-                      type="button"
-                      className={chartRange === 'week' ? 'is-active' : ''}
-                      onClick={() => setChartRange('week')}
-                    >
-                      7 Days
-                    </button>
-                    <button
-                      type="button"
-                      className={chartRange === 'today' ? 'is-active' : ''}
-                      onClick={() => setChartRange('today')}
-                    >
-                      Today
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div
-                className="dashboard-bar-chart"
-                role="img"
-                aria-label="Bar chart comparing granted and denied access"
-              >
-                <svg viewBox={`0 0 ${chartWidth} ${chartHeight}`} preserveAspectRatio="none">
-                  {yTicks.map((tick) => {
-                    const y = baselineY - (tick / maxChartValue) * plotHeight;
-
-                    return (
-                      <g key={`tick-${tick}`}>
-                        <line
-                          x1={chartPadding.left}
-                          y1={y}
-                          x2={chartWidth - chartPadding.right}
-                          y2={y}
-                          className={tick === 0 ? 'dashboard-chart-axis' : 'dashboard-chart-grid-line'}
-                        />
-                        <text
-                          x={chartPadding.left - 6}
-                          y={y + 3}
-                          className="dashboard-chart-axis-label"
-                          textAnchor="end"
-                        >
-                          {tick}
-                        </text>
-                      </g>
-                    );
-                  })}
-
-                  {chartData.map((item, index) => {
-                    const granted = Number(item.granted) || 0;
-                    const denied = Number(item.denied) || 0;
-                    const groupCenter =
-                      chartPadding.left + index * groupWidth + groupWidth / 2;
-                    const clusterStart = groupCenter - clusterWidth / 2;
-                    const grantedHeight = (granted / maxChartValue) * plotHeight;
-                    const deniedHeight = (denied / maxChartValue) * plotHeight;
-                    const grantedX = clusterStart;
-                    const deniedX = clusterStart + barWidth + barGap;
-
-                    return (
-                      <g key={item.date}>
-                        <rect
-                          className="dashboard-chart-bar dashboard-chart-bar-granted"
-                          x={grantedX}
-                          y={baselineY - grantedHeight}
-                          width={barWidth}
-                          height={Math.max(grantedHeight, granted > 0 ? 2 : 0)}
-                          rx="2"
-                          ry="2"
-                        >
-                          <title>{`${item.label}: ${granted} granted`}</title>
-                        </rect>
-                        <rect
-                          className="dashboard-chart-bar dashboard-chart-bar-denied"
-                          x={deniedX}
-                          y={baselineY - deniedHeight}
-                          width={barWidth}
-                          height={Math.max(deniedHeight, denied > 0 ? 2 : 0)}
-                          rx="2"
-                          ry="2"
-                        >
-                          <title>{`${item.label}: ${denied} denied`}</title>
-                        </rect>
-                        <text
-                          x={groupCenter}
-                          y={chartHeight - 8}
-                          className="dashboard-chart-label"
-                          textAnchor="middle"
-                        >
-                          {item.label}
-                        </text>
-                      </g>
-                    );
-                  })}
-                </svg>
-              </div>
-            </article>
+            <AccessSummaryCard history={accessHistory} isLoading={isSummaryLoading} />
 
             <aside className="dashboard-schedule-card dashboard-override-card" aria-label="Override requests">
               <div className="dashboard-panel-header">

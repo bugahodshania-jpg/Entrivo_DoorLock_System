@@ -121,8 +121,8 @@
   font-size: 13px;
   font-weight: 650;
   gap: 8px;
-  height: 36px;
-  padding: 0 14px;
+  height: 30px;
+  padding: 0 12px;
 }
 
 .reports-export:hover {
@@ -581,7 +581,7 @@
   text-align: right;
 }
 
-.reports-trend-control button {
+.reports-trend-control > button {
   align-items: center;
   background: #ffffff;
   border: 1px solid #e2e8e5;
@@ -595,16 +595,16 @@
   width: 28px;
 }
 
-.reports-trend-control button:hover:not(:disabled) {
+.reports-trend-control > button:hover:not(:disabled) {
   background: #e7f2ec;
 }
 
-.reports-trend-control button:focus-visible {
+.reports-trend-control > button:focus-visible {
   outline: 2px solid #0c4b2d;
   outline-offset: 2px;
 }
 
-.reports-trend-control button:disabled {
+.reports-trend-control > button:disabled {
   cursor: not-allowed;
   opacity: 0.4;
 }

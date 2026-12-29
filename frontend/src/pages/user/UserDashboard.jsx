@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import axiosClient from '../../api/axiosClient';
-import AccessTrendChart from '../../components/AccessTrendChart';
+import AccessSummaryCard from '../../components/AccessSummaryCard';
 import StaffWorkHoursCard, { StaffWeekStrip } from '../../components/StaffWorkHoursCard';
 import '../../styles/superAdmin/dashboard.css';
 import '../../styles/user/userPortal.css';
@@ -24,8 +24,7 @@ function formatNumber(value) {
 
 export default function UserDashboard({ user }) {
   const [summary, setSummary] = useState(initialSummary);
-  const [accessTrend, setAccessTrend] = useState([]);
-  const [todayAccessTrend, setTodayAccessTrend] = useState([]);
+  const [accessHistory, setAccessHistory] = useState(null);
   const [todaySchedules, setTodaySchedules] = useState([]);
   const [pendingOverrides, setPendingOverrides] = useState([]);
   const [recentAccessLogs, setRecentAccessLogs] = useState([]);
@@ -45,7 +44,6 @@ export default function UserDashboard({ user }) {
       .catch(() => {});
     return () => { isActive = false; };
   }, [isStaff, user?.id]);
-  const [chartRange, setChartRange] = useState('week');
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -73,8 +71,7 @@ export default function UserDashboard({ user }) {
           ...initialSummary,
           ...response.data.summary,
         });
-        setAccessTrend(response.data.accessTrend || []);
-        setTodayAccessTrend(response.data.todayAccessTrend || []);
+        setAccessHistory(response.data.accessHistory || null);
         setTodaySchedules(response.data.todaySchedules || []);
         setPendingOverrides(response.data.pendingOverrides || []);
         setRecentAccessLogs((response.data.recentAccessLogs || []).slice(0, 5));
@@ -84,8 +81,7 @@ export default function UserDashboard({ user }) {
         // A failed background refresh keeps the last data on screen.
         if (isActive && version === requestVersion && !hasLoaded) {
           setSummary(initialSummary);
-          setAccessTrend([]);
-          setTodayAccessTrend([]);
+          setAccessHistory(null);
           setTodaySchedules([]);
           setPendingOverrides([]);
           setRecentAccessLogs([]);
@@ -137,12 +133,6 @@ export default function UserDashboard({ user }) {
     [summary.deniedToday, summary.grantedAccess],
   );
 
-  const chartData = chartRange === 'today' ? todayAccessTrend : accessTrend;
-  const chartSubtitle =
-    chartRange === 'today'
-      ? 'Your granted and denied access by time today'
-      : 'Your granted and denied access over the last 7 days';
-
   return (
     <main className="admin-dashboard user-portal-page" aria-label={isStaff ? 'Staff dashboard' : 'Faculty dashboard'}>
       <section className="dashboard-summary-grid" aria-label="Access summary">
@@ -189,44 +179,7 @@ export default function UserDashboard({ user }) {
       <section className="dashboard-insights-grid" aria-label="Access and schedule summary">
         <div className="dashboard-insights-main">
           <div className="dashboard-top-row">
-            <article className="dashboard-chart-card">
-              <div className="dashboard-panel-header">
-                <div>
-                  <span>Access Summary</span>
-                  <p>{chartSubtitle}</p>
-                </div>
-                <div className="dashboard-chart-tools">
-                  <div className="dashboard-chart-legend" aria-label="Chart legend">
-                    <span>
-                      <b className="dashboard-legend-granted" />
-                      Granted
-                    </span>
-                    <span>
-                      <b className="dashboard-legend-denied" />
-                      Denied
-                    </span>
-                  </div>
-                  <div className="dashboard-chart-actions" aria-label="Chart filters">
-                    <button
-                      type="button"
-                      className={chartRange === 'week' ? 'is-active' : ''}
-                      onClick={() => setChartRange('week')}
-                    >
-                      7 Days
-                    </button>
-                    <button
-                      type="button"
-                      className={chartRange === 'today' ? 'is-active' : ''}
-                      onClick={() => setChartRange('today')}
-                    >
-                      Today
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <AccessTrendChart data={chartData} />
-            </article>
+            <AccessSummaryCard history={accessHistory} isLoading={isLoading} />
 
             <aside className="dashboard-schedule-card" aria-label="Active schedule today">
               <div className="dashboard-panel-header">

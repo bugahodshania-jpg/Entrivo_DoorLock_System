@@ -1093,7 +1093,7 @@ export default function Settings({ user }) {
 
 const ROLE_RULES = [
   { role: 'Student', tag: 'Override only', tone: 'is-on', text: 'Enters only during an approved override schedule. A regular schedule or a registered credential alone never opens the room.' },
-  { role: 'Faculty and staff', tag: 'Schedule', tone: 'is-auto', text: 'Enters during an approved regular or override schedule. Staff a Super Admin allows can also enter during the room hours (below).' },
+  { role: 'Faculty and staff', tag: 'Schedule', tone: 'is-auto', text: 'Enters during an approved regular or override schedule. Staff whose work hours a Super Admin turned on can also enter during those hours.' },
   { role: 'Admin and Super Admin', tag: 'Any time', tone: 'is-lock', text: 'Permanent override: no schedule needed. A Super Admin can set an Admin to need a schedule (Manage Users > Door Access). A running schedule is still linked in the logs.' },
   { role: 'Emergency card', tag: 'Any time', tone: 'is-off', text: 'Opens the door online and offline, logged under the card’s name (default “Emergency card”).' },
 ];
@@ -1188,7 +1188,7 @@ function StaffRoomHours({ user }) {
     if (!changed || invalid) return;
     const password = await confirmAction({
       title: 'Change the staff room hours?',
-      message: `Allowed staff will be able to enter from ${form.start} to ${form.end} every day without a schedule.`,
+      message: `Staff with work hours turned on but no hours of their own will be able to enter from ${form.start} to ${form.end} every day without a schedule.`,
       confirmLabel: 'Save room hours',
       returnPassword: true,
     });
@@ -1214,8 +1214,8 @@ function StaffRoomHours({ user }) {
     const password = await confirmAction({
       title: turnOn ? 'Turn on the staff room hours?' : 'Turn off the staff room hours?',
       message: turnOn
-        ? `Allowed staff will be able to enter from ${state.hours.label} every day, until you turn this off.`
-        : 'Allowed staff will need a schedule or an approved override to enter until you turn this on again. The hours and the allowed staff are kept.',
+        ? `Staff with work hours turned on but no hours of their own will be able to enter from ${state.hours.label} every day, until you turn this off.`
+        : 'Staff without hours of their own will need a schedule or an approved override to enter until you turn this on again. Staff with their own work hours are not affected.',
       confirmLabel: turnOn ? 'Turn on' : 'Turn off',
       danger: !turnOn,
       returnPassword: true,
@@ -1243,7 +1243,7 @@ function StaffRoomHours({ user }) {
     <section className="settings-policy-box" aria-labelledby="settings-policy-room">
       <header className="settings-policy-box-head">
         <h3 id="settings-policy-room">Staff room hours</h3>
-        <p>Staff who clean or manage the room can enter during these hours without a schedule, but only those a Super Admin allows.</p>
+        <p>The shared hours for staff whose work hours are turned on but who have no hours of their own. Staff with their own work hours use those instead.</p>
       </header>
       {state.loading ? <p className="settings-room-note">Loading…</p>
         : state.error ? <p className="settings-room-note is-error">{state.error}</p>
@@ -1274,12 +1274,12 @@ function StaffRoomHours({ user }) {
               {notice.text ? <p className={`settings-room-note${notice.error ? ' is-error' : ''}`} role="status">{notice.text}</p> : null}
             </div>
             <ul className="settings-room-rules">
-              <li><b>{count === 0 ? 'No staff' : count === 1 ? '1 staff member' : `${count} staff members`}</b> allowed right now.
-                {state.canEdit ? <> Choose who in <a href={manageUsersHref}>Manage Users</a> (row menu → Allow Room Hours).</> : ' Only a Super Admin can change who is allowed.'}</li>
+              <li><b>{count === 0 ? 'No staff' : count === 1 ? '1 staff member' : `${count} staff members`}</b> with work hours turned on.
+                {state.canEdit ? <> Choose who in <a href={manageUsersHref}>Manage Users</a> (row menu → Turn On Work Hours).</> : ' Only a Super Admin can change this.'}</li>
               <li>{state.hours.enabled
                 ? 'The hours repeat every day and stay on until a Super Admin turns them off.'
-                : 'Turned off: allowed staff need a schedule until it is turned on again. The hours and the allowed staff are kept.'}</li>
-              <li>Outside these hours, allowed staff still need a schedule or an approved override. A running schedule is used first.</li>
+                : 'Turned off: staff without hours of their own need a schedule until this is turned on again. Staff with their own work hours are not affected.'}</li>
+              <li>Outside these hours, staff still need a schedule or an approved override. A running schedule is used first.</li>
               <li>Door access only: their portal privileges stay those of a staff account. Works offline too, and the 15-minute reminder plays before the hours end.</li>
             </ul>
           </div>

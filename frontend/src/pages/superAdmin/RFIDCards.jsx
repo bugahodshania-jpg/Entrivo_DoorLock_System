@@ -4,10 +4,12 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  CreditCard,
   Download,
   Expand,
   Eye,
   Pencil,
+  ScanLine,
   Search,
   Trash2,
   Users,
@@ -739,6 +741,17 @@ export default function RFIDCards({ user }) {
           ))}
         </section>
 
+        <div className="fingerprint-page-actions">
+          <button
+            type="button"
+            className="dashboard-text-link rfid-scan-button"
+            onClick={() => setShowEnrollmentScans((current) => !current)}
+          >
+            {showEnrollmentScans ? <CreditCard size={15} aria-hidden="true" /> : <ScanLine size={15} aria-hidden="true" />}
+            {showEnrollmentScans ? 'View Registered RFID' : 'View Scanned UID'}
+          </button>
+        </div>
+
         <section className="dashboard-recent-card rfid-card rfid-cards-card">
           <div className="dashboard-panel-header">
             <div>
@@ -759,13 +772,6 @@ export default function RFIDCards({ user }) {
                 >
                   <Download size={15} aria-hidden="true" />
                   Export
-                </button>
-                <button
-                  type="button"
-                  className="dashboard-text-link rfid-scan-button rfid-header-scan-button"
-                  onClick={() => setShowEnrollmentScans((current) => !current)}
-                >
-                  {showEnrollmentScans ? 'View Registered RFID' : 'View Scanned UID'}
                 </button>
               </div>
             </div>
@@ -842,13 +848,6 @@ export default function RFIDCards({ user }) {
             </>
             )}
             <div className="rfid-filter-tools">
-              <button
-                type="button"
-                className="dashboard-text-link rfid-scan-button"
-                onClick={() => setShowEnrollmentScans((current) => !current)}
-              >
-                {showEnrollmentScans ? 'View Registered RFID' : 'View Scanned UID'}
-              </button>
               <label className="rfid-search" aria-label={showEnrollmentScans ? 'Search enrollment scans' : 'Search student RFID cards'}>
                 <Search size={16} aria-hidden="true" />
                 <input

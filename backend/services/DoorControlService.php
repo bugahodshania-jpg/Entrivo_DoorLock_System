@@ -319,28 +319,29 @@ final class DoorControlService
         $userId = filter_var($input['user_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $allowed = $input['allowed'] ?? null;
         if ($userId === false || !is_bool($allowed)) {
-            throw new DoorStatusException('Choose a staff member and whether to allow room hours.', 422);
+            throw new DoorStatusException('Choose a staff member and whether their work hours are on.', 422);
         }
         $query = $this->pdo->prepare('SELECT id, role, username FROM users WHERE id = ?');
         $query->execute([$userId]);
         $person = $query->fetch(PDO::FETCH_ASSOC);
         if (!$person || $person['role'] !== 'staff') {
-            throw new DoorStatusException('Room hours access is only for staff accounts.', 422);
+            throw new DoorStatusException('Work hours are only for staff accounts.', 422);
         }
-        StaffRoomAccess::ensureSchema($this->pdo);
-        if ($allowed) {
-            $this->pdo->prepare('INSERT INTO staff_room_access (user_id, granted_by, granted_at) VALUES (?, ?, NOW())
-                ON DUPLICATE KEY UPDATE granted_by = VALUES(granted_by), granted_at = NOW()')->execute([$userId, $actor['id']]);
-        } else {
-            $this->pdo->prepare('DELETE FROM staff_room_access WHERE user_id = ?')->execute([$userId]);
-        }
+        StaffRoomAccess::setAllowed($this->pdo, (int) $userId, $allowed, $actor['id']);
+        // Their own weekly hours, or the shared room hours when none are set.
+        $own = StaffWorkHours::summary(StaffWorkHours::forUser($this->pdo, (int) $userId));
+        $room = StaffRoomAccess::hours($this->pdo, $deviceId);
+        $during = $own !== '' ? $own
+            : 'the staff room hours, ' . StaffRoomAccess::label($room['start']) . ' – ' . StaffRoomAccess::label($room['end']) . ' every day';
         $name = $this->personName((int) $userId) ?? (string) $person['username'];
         (new ActivityLogService($this->pdo))->record($actor['id'], 'Update',
-            ($allowed ? 'Allowed ' : 'Removed ') . $name . ($allowed ? ' to enter during the staff room hours.' : ' from the staff room hours.'),
+            'Turned ' . ($allowed ? 'on' : 'off') . ' the work hours of ' . $name . ($allowed ? ' (' . $during . ').' : '.'),
             'Success', null, 'door', (string) $deviceId);
         return ['success' => true, 'message' => $allowed
-            ? $name . ' can now enter during the room hours without a schedule.'
-            : $name . ' now needs a schedule again to enter.'] + $this->roomAccess($input);
+            ? 'Work hours are on. ' . ($own === '' && !$room['enabled']
+                ? $name . ' has no hours of their own and the staff room hours are turned off in Settings, so a schedule is still needed.'
+                : $name . ' can enter without a schedule during ' . $during . '.')
+            : 'Work hours are off. ' . $name . ' now needs a schedule or an approved override to enter.'] + $this->roomAccess($input);
     }
 
     /** A staff member's weekly work hours (GET ?view=work_hours&actor_id=&user_id=). Admins can view. */
@@ -357,7 +358,9 @@ final class DoorControlService
 
     /**
      * Super Admin: set a staff member's weekly work hours (user_id, days:
-     * [{day: 1-7, start: "08:00", end: "17:00"}], [] clears them).
+     * [{day: 1-7, start: "08:00", end: "17:00"}], [] clears them). Setting
+     * hours turns them on; clearing turns them off, so the person does not
+     * fall back to the longer room hours.
      */
     public function setWorkHours(array $input): array
     {
@@ -387,14 +390,17 @@ final class DoorControlService
             $days[$day] = ['start' => $start, 'end' => $end];
         }
         ksort($days);
+        // Turned off before clearing and on after saving: a failure in between never opens the door for longer.
+        if ($days === []) StaffRoomAccess::setAllowed($this->pdo, (int) $userId, false, $actor['id']);
         StaffWorkHours::save($this->pdo, (int) $userId, $days, $actor['id']);
+        if ($days !== []) StaffRoomAccess::setAllowed($this->pdo, (int) $userId, true, $actor['id']);
         $name = $this->personName((int) $userId) ?? (string) $person['username'];
         $summary = StaffWorkHours::summary($days);
         (new ActivityLogService($this->pdo))->record($actor['id'], 'Update',
             $summary === '' ? 'Cleared the work hours of ' . $name . '.' : 'Set the work hours of ' . $name . ' to ' . $summary . '.',
             'Success', (int) $userId, 'door', (string) $this->deviceId($input));
         return ['success' => true, 'user_id' => (int) $userId, 'message' => $summary === ''
-            ? $name . ' has no work hours now and needs a schedule to enter.'
+            ? $name . ' has no work hours now and needs a schedule or an approved override to enter.'
             : $name . ' can now enter during their work hours: ' . $summary . '.']
             + StaffWorkHours::describe($days);
     }

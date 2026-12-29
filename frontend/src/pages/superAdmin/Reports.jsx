@@ -1,20 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock3, Download, Hourglass, Info, LayoutDashboard, RefreshCw, Search, ShieldAlert, UserRound, XCircle } from 'lucide-react';
+import { Activity, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, Hourglass, Info, LayoutDashboard, RefreshCw, Search, ShieldAlert, UserRound, XCircle } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import ErrorNoticeModal from '../../components/ErrorNoticeModal';
 import ExportFormatModal from '../../components/ExportFormatModal';
 import TableEmptyState from '../../components/TableEmptyState';
 import { getManilaDateStamp } from '../../utils/dateTime';
-import { getWeekStartStamp } from '../../utils/scheduleCalendar';
+import { entriesFromReportRows, rangeDates } from '../../utils/accessTrend';
 import { buildExportNote, exportTable } from '../../utils/exportFiles';
 import '../../styles/superAdmin/dashboard.css';
 import '../../styles/superAdmin/users.css';
 import '../../styles/superAdmin/activityLogs.css';
 import '../../styles/superAdmin/reports.css';
 import DateInput from '../../components/DateInput';
+import FilterMenu from '../../components/FilterMenu';
+import AccessRangeFilter from '../../components/AccessRangeFilter';
+import AccessTrendChart from '../../components/AccessTrendChart';
 import { AccessMethodChart, AccessRoleChart } from './ReportsBreakdownCharts';
 import { CardSparkline, CardTrend, compareCard, previousPeriodDates } from './ReportsCardTrend';
-import ReportsTrendChart from './ReportsTrendChart';
 
 const roleOptions = [
   { value: 'all', label: 'All roles' },
@@ -39,70 +41,6 @@ const reportTabIcons = {
   extended: Hourglass,
   denied: XCircle,
 };
-
-const overviewRanges = [
-  { value: 'all', label: 'All Time' },
-  { value: 'today', label: 'Today' },
-  { value: 'week', label: 'This Week' },
-  { value: 'month', label: 'This Month' },
-  { value: 'year', label: 'This Year' },
-];
-
-// The first and last day of an overview range, up to today in Manila time.
-function rangeDates(range) {
-  const today = getManilaDateStamp();
-  if (range === 'all') {
-    return { dateFrom: '', dateTo: '' };
-  }
-  if (range === 'week') {
-    // Weeks start on Monday, as elsewhere in the app.
-    return { dateFrom: getWeekStartStamp(today), dateTo: today };
-  }
-  const start = { today, month: `${today.slice(0, 8)}01`, year: `${today.slice(0, 5)}01-01` }[range];
-  return { dateFrom: start, dateTo: today };
-}
-
-function FilterMenu({ id, label, value, options, isOpen, onToggle, onSelect, menuClassName = '' }) {
-  const active = options.find((option) => option.value === value) || options[0];
-
-  return (
-    <div className="manage-users-role-tabs manage-users-status-filter">
-      <button
-        type="button"
-        className={`manage-users-role-tab-trigger${isOpen ? ' is-open' : ''}`}
-        aria-haspopup="listbox"
-        aria-expanded={isOpen}
-        aria-controls={id}
-        aria-label={label}
-        onClick={onToggle}
-      >
-        <span className="manage-users-role-tab-trigger-label">{active?.label}</span>
-        {active?.count != null ? (
-          <span className="manage-users-role-tab-count">{active.count}</span>
-        ) : null}
-        <ChevronDown className="manage-users-role-tab-chevron" size={14} aria-hidden="true" />
-      </button>
-      {isOpen ? (
-        <div id={id} className={`manage-users-role-tab-menu ${menuClassName}`.trim()} role="listbox" aria-label={label}>
-          {options.map((option) => (
-            <button
-              key={option.value || 'all'}
-              type="button"
-              role="option"
-              className={`manage-users-role-tab-option${option.value === value ? ' is-active' : ''}`}
-              aria-selected={option.value === value}
-              onClick={() => onSelect(option.value)}
-            >
-              <Check className="manage-users-role-tab-check" size={15} aria-hidden="true" />
-              <span className="manage-users-role-tab-option-label">{option.label}</span>
-              {option.count != null ? <span className="manage-users-role-tab-count">{option.count}</span> : null}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
 
 function ExtendedAccessPanel({ rows, onViewAll }) {
   const rowsPerPage = 8;
@@ -314,14 +252,14 @@ export default function Reports() {
     role: 'all',
     report: 'activity',
   };
-  const [filters, setFilters] = useState(initialFilters);
-  const [activeReport, setActiveReport] = useState('overview');
   const [overviewRange, setOverviewRange] = useState('all');
+  const [filters, setFilters] = useState(() => ({ ...initialFilters, ...rangeDates(overviewRange) }));
+  const [activeReport, setActiveReport] = useState('overview');
   // Access Trend fills the overview while the other charts are hidden.
   const [isTrendExpanded, setIsTrendExpanded] = useState(false);
   const [report, setReport] = useState(null);
   // The period before the overview's range, for the change shown on its cards.
-  const [previous, setPrevious] = useState({ range: 'all', report: null });
+  const [previous, setPrevious] = useState({ range: '', report: null });
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
   const [isExportOpen, setIsExportOpen] = useState(false);
@@ -368,11 +306,11 @@ export default function Reports() {
   }, [filters, appliedSearch]);
 
   useEffect(() => {
-    const dates = previousPeriodDates(overviewRange);
-    if (!dates) {
-      setPrevious({ range: overviewRange, report: null });
+    // All time has no period before it to compare with.
+    if (overviewRange === 'all') {
       return undefined;
     }
+    const dates = previousPeriodDates(overviewRange);
     let isActive = true;
     axiosClient.get('/api/reports.php', { params: { date_from: dates.dateFrom, date_to: dates.dateTo, role: 'all' } })
       .then((response) => {
@@ -436,6 +374,11 @@ export default function Reports() {
   const appliedRole = roleOptions.find((option) => option.value === filters.role)?.label || 'All roles';
   const periodLabel = report?.period?.label || '';
 
+  // The tables' From and To dates can differ from the chosen range.
+  const chosenDates = rangeDates(overviewRange);
+  const hasTypedDates = activeReport !== 'overview'
+    && (filters.dateFrom !== chosenDates.dateFrom || filters.dateTo !== chosenDates.dateTo);
+
   function updateFilter(field, value) {
     setFilters((current) => ({ ...current, [field]: value }));
     if (field === 'report') {
@@ -448,17 +391,18 @@ export default function Reports() {
     setFilters((current) => ({ ...current, ...rangeDates(range) }));
   }
 
-  // Back to the overview: drop the table filters but keep the chosen range.
+  // Back to the overview: drop the table filters and typed dates, but keep the chosen range.
   function openOverview() {
     setActiveReport('overview');
     setIsTrendExpanded(false);
-    clearFilters();
-    setFilters((current) => ({ ...current, ...rangeDates(overviewRange) }));
+    clearFilters(overviewRange);
   }
 
-  function clearFilters() {
+  function clearFilters(range = 'all') {
+    setOverviewRange(range);
     setFilters((current) => ({
       ...initialFilters,
+      ...rangeDates(range),
       report: current.report,
     }));
     setSearchQuery('');
@@ -467,6 +411,7 @@ export default function Reports() {
   }
 
   const activity = report?.accessActivity;
+  const trendEntries = useMemo(() => (report ? entriesFromReportRows(report.accessActivity?.rows || []) : null), [report]);
   const lateAccess = report?.lateAccess;
   const extendedAccess = report?.extendedAccess;
   const deniedAccess = report?.deniedAccess;
@@ -604,7 +549,7 @@ export default function Reports() {
   }
 
   const cardComparisons = useMemo(() => {
-    if (activeReport !== 'overview' || isLoading || !report || previous.range !== overviewRange) {
+    if (activeReport !== 'overview' || isLoading || !report || overviewRange === 'all' || previous.range !== overviewRange) {
       return null;
     }
     return Object.fromEntries(['activity', 'late', 'extended', 'denied']
@@ -650,7 +595,7 @@ export default function Reports() {
               {isOverview ? (
                 comparison
                   ? <CardTrend comparison={comparison} risingIsGood={card.key === 'activity'} />
-                  : <small className="reports-card-trend">&nbsp;</small>
+                  : <small className="reports-card-trend">{overviewRange === 'all' ? 'All records' : '\u00a0'}</small>
               ) : card.detail ? <small>{card.detail}</small> : null}
             </div>
           );
@@ -699,22 +644,7 @@ export default function Reports() {
             );
           })}
         </div>
-        {activeReport === 'overview' ? (
-          <div className="reports-range" ref={filterBarRef}>
-            <FilterMenu
-              id="reports-range-filter"
-              label="Show records from"
-              value={overviewRange}
-              options={overviewRanges}
-              isOpen={openFilter === 'range'}
-              onToggle={() => setOpenFilter((current) => (current === 'range' ? '' : 'range'))}
-              onSelect={(value) => {
-                selectOverviewRange(value);
-                setOpenFilter('');
-              }}
-            />
-          </div>
-        ) : null}
+        <AccessRangeFilter value={hasTypedDates ? 'custom' : overviewRange} onSelect={selectOverviewRange} />
       </div>
 
       {activeReport === 'overview' ? null : (
@@ -772,7 +702,7 @@ export default function Reports() {
                 <DateInput value={filters.dateTo} onChange={(event) => updateFilter('dateTo', event.target.value)} />
               </label>
             </div>
-            <button type="button" className="reports-reset" aria-label="Clear filters" onClick={clearFilters}>
+            <button type="button" className="reports-reset" aria-label="Clear filters" onClick={() => clearFilters()}>
               <RefreshCw size={15} aria-hidden="true" />
             </button>
           </div>
@@ -808,7 +738,7 @@ export default function Reports() {
         <div className={`reports-overview-layout${isTrendExpanded ? ' is-trend-expanded' : ''}`}>
           <div className="reports-overview-charts">
             <article className="reports-visual-card reports-visual-trend">
-              <ReportsTrendChart key={overviewRange} range={overviewRange} dateFrom={filters.dateFrom} rows={report ? activity?.rows || [] : null} isLoading={isLoading}
+              <AccessTrendChart key={overviewRange} range={overviewRange} dateFrom={filters.dateFrom} entries={trendEntries} isLoading={isLoading}
                 isExpanded={isTrendExpanded} onToggleExpand={() => setIsTrendExpanded((current) => !current)} />
             </article>
             {isTrendExpanded ? null : (

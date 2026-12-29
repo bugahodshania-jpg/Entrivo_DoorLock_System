@@ -1,4 +1,4 @@
-import { BellRing, CalendarDays, FileUp, CalendarPlus, CalendarRange, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Eye, History, Maximize2, Minimize2, Pencil, ShieldAlert, Trash2, X } from 'lucide-react';
+import { BellRing, CalendarDays, FileUp, CalendarPlus, CalendarRange, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, Eye, History, Maximize2, Minimize2, Pencil, RefreshCw, Search, ShieldAlert, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import axiosClient from '../../api/axiosClient';
 import ExportFormatModal from '../../components/ExportFormatModal';
@@ -41,12 +41,14 @@ import { portalHref, userHasPrivilege } from '../../utils/privileges';
 import {
   canCreateOverrideFromSchedule,
   mergeOverrideCreateIntoList,
+  isScheduleOverridden,
 } from '../../utils/overrideSchedule';
 import '../../styles/superAdmin/dashboard.css';
 import '../../styles/superAdmin/schedules.css';
 import '../../styles/superAdmin/rfid.css';
 import DateInput from '../../components/DateInput';
 import { getScheduleReminder } from '../../utils/scheduleReminder';
+import { searchRows } from '../../utils/tableSearch';
 import ScheduleImportModal from '../../components/ScheduleImportModal';
 
 /** Statuses used by regular (non-override) schedules. */
@@ -104,11 +106,14 @@ function readScheduleListQuery() {
   const tab = params.get('tab');
   const status = params.get('status');
   const kind = params.get('kind');
+  const readDate = (name) => (/^\d{4}-\d{2}-\d{2}$/.test(params.get(name) || '') ? params.get(name) : '');
 
   return {
     tab: scheduleTableTabs.some((option) => option.value === tab) ? tab : 'today',
     status: scheduleStatusFilterOptions.some((option) => option.value === status) ? status : 'all',
     kind: scheduleKindFilterOptions.some((option) => option.value === kind) ? kind : 'all',
+    dateFrom: readDate('from'),
+    dateTo: readDate('to'),
     addOverride: params.get('add') === 'override',
   };
 }
@@ -263,6 +268,29 @@ function ReminderHint({ timeStart, timeEnd }) {
   );
 }
 
+// The values a schedule shows in the table.
+function getScheduleSearchCells(schedule) {
+  const windowParts = getScheduleWindowParts(schedule);
+  const createdParts = getCreatedAtParts(schedule);
+
+  return [
+    schedule.id,
+    schedule.ownerName,
+    schedule.ownerIdentifier,
+    windowParts.dateValueLabel || windowParts.dateLabel,
+    windowParts.weekdayLabel,
+    windowParts.timeStartLabel,
+    windowParts.timeEndLabel,
+    windowParts.timeLabel,
+    getScheduleReminder(schedule.timeStart, schedule.timeEnd).time,
+    formatScheduleKindLabel(getScheduleKind(schedule)),
+    isScheduleOverridden(schedule) ? 'Overridden' : '',
+    formatScheduleStatusLabel(schedule.status),
+    createdParts.dateLabel,
+    createdParts.timeLabel,
+  ];
+}
+
 function getScheduleWindowParts(schedule) {
   const dateParts = getScheduleDateParts(schedule);
   const timeParts = getScheduleTimeParts(schedule);
@@ -354,6 +382,9 @@ export default function Schedules({ user }) {
   const [isStatusFilterMenuOpen, setIsStatusFilterMenuOpen] = useState(false);
   const [activeKindFilter, setActiveKindFilter] = useState(() => readScheduleListQuery().kind);
   const [isKindFilterMenuOpen, setIsKindFilterMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [dateFrom, setDateFrom] = useState(() => readScheduleListQuery().dateFrom);
+  const [dateTo, setDateTo] = useState(() => readScheduleListQuery().dateTo);
   const scheduleTabMenuRef = useRef(null);
   const statusFilterMenuRef = useRef(null);
   const kindFilterMenuRef = useRef(null);
@@ -450,6 +481,7 @@ export default function Schedules({ user }) {
   }, [canViewOverrideRequests]);
 
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   async function reloadSchedules() {
     try {
@@ -457,6 +489,28 @@ export default function Schedules({ user }) {
       setSchedules(response.data.schedules || []);
     } catch {
       // The list refreshes on the next page load.
+    }
+  }
+
+  // Gets the latest schedules and puts the table back to its starting view.
+  async function refreshSchedules() {
+    setActiveScheduleTab('today');
+    setActiveKindFilter('all');
+    setActiveStatusFilter('all');
+    setDateFrom('');
+    setDateTo('');
+    setSearchQuery('');
+    setCurrentPage(1);
+    setIsRefreshing(true);
+
+    try {
+      const response = await axiosClient.get('/api/schedules.php');
+      setSchedules(response.data.schedules || []);
+      setErrorMessage('');
+    } catch {
+      setErrorMessage('Unable to refresh schedules right now.');
+    } finally {
+      setIsRefreshing(false);
     }
   }
 
@@ -638,30 +692,41 @@ export default function Schedules({ user }) {
   const columns = ['ID', 'User', 'Date', 'Time', 'Type', 'Status', 'Created', 'Actions'];
   const todayStamp = useMemo(() => getManilaDateStamp(), []);
   const nowStamp = useMemo(() => getManilaDateTimeStamp(), [schedules]);
+  const searchedSchedules = useMemo(() => searchRows(schedules, searchQuery, getScheduleSearchCells), [schedules, searchQuery]);
+  const schedulesInDates = useMemo(() => {
+    if (!dateFrom && !dateTo) {
+      return searchedSchedules;
+    }
+
+    return searchedSchedules.filter((schedule) => {
+      const scheduleDate = getPrimaryScheduleDate(schedule);
+      return scheduleDate && (!dateFrom || scheduleDate >= dateFrom) && (!dateTo || scheduleDate <= dateTo);
+    });
+  }, [dateFrom, dateTo, searchedSchedules]);
   const schedulesForActiveTab = useMemo(() => {
     const byScheduleTime = (list) => [...list].sort(compareSchedulesChronologically);
 
     if (activeScheduleTab === 'incoming') {
-      return byScheduleTime(schedules.filter((schedule) => isIncomingSchedule(schedule, nowStamp)));
+      return byScheduleTime(schedulesInDates.filter((schedule) => isIncomingSchedule(schedule, nowStamp)));
     }
 
     if (activeScheduleTab === 'today') {
-      return byScheduleTime(schedules.filter((schedule) => getPrimaryScheduleDate(schedule) === todayStamp));
+      return byScheduleTime(searchedSchedules.filter((schedule) => getPrimaryScheduleDate(schedule) === todayStamp));
     }
 
     if (activeScheduleTab === 'past') {
-      return byScheduleTime(schedules.filter((schedule) => {
+      return byScheduleTime(schedulesInDates.filter((schedule) => {
         const scheduleDate = getPrimaryScheduleDate(schedule);
         return scheduleDate && scheduleDate < todayStamp;
       }));
     }
 
     if (activeScheduleTab === 'recent') {
-      return byScheduleTime(schedules.filter((schedule) => isRecentlyAddedSchedule(schedule)));
+      return byScheduleTime(schedulesInDates.filter((schedule) => isRecentlyAddedSchedule(schedule)));
     }
 
-    return byScheduleTime(schedules);
-  }, [activeScheduleTab, nowStamp, schedules, todayStamp]);
+    return byScheduleTime(schedulesInDates);
+  }, [activeScheduleTab, nowStamp, searchedSchedules, schedulesInDates, todayStamp]);
   const filteredSchedules = useMemo(() => {
     return schedulesForActiveTab.filter((schedule) => {
       if (activeKindFilter !== 'all' && getScheduleKind(schedule) !== activeKindFilter) {
@@ -677,16 +742,16 @@ export default function Schedules({ user }) {
   }, [activeKindFilter, activeStatusFilter, schedulesForActiveTab]);
   const scheduleTabCounts = useMemo(() => {
     return {
-      all: schedules.length,
-      today: schedules.filter((schedule) => getPrimaryScheduleDate(schedule) === todayStamp).length,
-      incoming: schedules.filter((schedule) => isIncomingSchedule(schedule, nowStamp)).length,
-      recent: schedules.filter((schedule) => isRecentlyAddedSchedule(schedule)).length,
-      past: schedules.filter((schedule) => {
+      all: schedulesInDates.length,
+      today: searchedSchedules.filter((schedule) => getPrimaryScheduleDate(schedule) === todayStamp).length,
+      incoming: schedulesInDates.filter((schedule) => isIncomingSchedule(schedule, nowStamp)).length,
+      recent: schedulesInDates.filter((schedule) => isRecentlyAddedSchedule(schedule)).length,
+      past: schedulesInDates.filter((schedule) => {
         const scheduleDate = getPrimaryScheduleDate(schedule);
         return scheduleDate && scheduleDate < todayStamp;
       }).length,
     };
-  }, [nowStamp, schedules, todayStamp]);
+  }, [nowStamp, searchedSchedules, schedulesInDates, todayStamp]);
   const statusFilterCounts = useMemo(() => {
     const kindScoped = schedulesForActiveTab.filter((schedule) => {
       if (activeKindFilter === 'all') {
@@ -736,7 +801,7 @@ export default function Schedules({ user }) {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeScheduleTab, activeStatusFilter, activeKindFilter]);
+  }, [activeScheduleTab, activeStatusFilter, activeKindFilter, dateFrom, dateTo, searchQuery]);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -753,6 +818,14 @@ export default function Schedules({ user }) {
       params.set('kind', activeKindFilter);
     }
 
+    if (dateFrom) {
+      params.set('from', dateFrom);
+    }
+
+    if (dateTo) {
+      params.set('to', dateTo);
+    }
+
     const nextSearch = params.toString();
     const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`;
     const currentUrl = `${window.location.pathname}${window.location.search}`;
@@ -760,7 +833,23 @@ export default function Schedules({ user }) {
     if (nextUrl !== currentUrl) {
       window.history.replaceState({}, '', nextUrl);
     }
-  }, [activeKindFilter, activeScheduleTab, activeStatusFilter]);
+  }, [activeKindFilter, activeScheduleTab, activeStatusFilter, dateFrom, dateTo]);
+
+  // Today's schedules is a single day, so it and chosen dates replace each other.
+  function selectScheduleTab(tab) {
+    setActiveScheduleTab(tab);
+    if (tab === 'today') {
+      setDateFrom('');
+      setDateTo('');
+    }
+  }
+
+  function changeDate(setDate, value) {
+    setDate(value);
+    if (value && activeScheduleTab === 'today') {
+      setActiveScheduleTab('all');
+    }
+  }
 
   useEffect(() => {
     if (!isScheduleTabMenuOpen && !isStatusFilterMenuOpen && !isKindFilterMenuOpen) {
@@ -1494,7 +1583,9 @@ export default function Schedules({ user }) {
     activeScheduleTabConfig.label,
     activeKindFilterConfig.label,
     activeStatusFilterConfig.label,
-  ].join(' · ');
+    dateFrom || dateTo ? `${dateFrom || 'Any date'} to ${dateTo || 'any date'}` : '',
+    searchQuery.trim() ? `Search: ${searchQuery.trim()}` : '',
+  ].filter(Boolean).join(' · ');
 
   function getTableExportFileName(extension) {
     const parts = ['schedules', activeScheduleTab];
@@ -1505,6 +1596,14 @@ export default function Schedules({ user }) {
 
     if (activeStatusFilter !== 'all') {
       parts.push(activeStatusFilter);
+    }
+
+    if (dateFrom) {
+      parts.push('from', dateFrom);
+    }
+
+    if (dateTo) {
+      parts.push('to', dateTo);
     }
 
     parts.push(todayStr);
@@ -1684,29 +1783,8 @@ export default function Schedules({ user }) {
         <ScheduleImportModal users={allUsers} actor={user} onClose={() => setIsImportOpen(false)} onImported={reloadSchedules} />
       ) : null}
       <div className={`schedules-layout${isCalendarExpanded ? ' is-calendar-expanded' : ''}`}>
-      <section className="dashboard-recent-card schedules-card">
-        <div className="dashboard-panel-header">
-          <div>
-            <span>Schedules</span>
-            <p>Manage access schedules created for users.</p>
-          </div>
-          <div className="schedules-header-actions">
-            <button type="button" className="dashboard-export-button" onClick={() => setExportTarget('table')}>
-              <Download size={15} aria-hidden="true" />
-              Export
-            </button>
-            <button type="button" className="dashboard-export-button" onClick={() => setIsImportOpen(true)}>
-              <FileUp size={15} aria-hidden="true" />
-              Import
-            </button>
-            <button type="button" className="dashboard-schedule-button schedules-add-button" onClick={() => openModal()}>
-              <CalendarPlus size={16} aria-hidden="true" />
-              Add Schedule
-            </button>
-          </div>
-        </div>
-
-        <div className="schedules-table-filters">
+      {isCalendarExpanded ? null : (
+        <div className="schedules-header-actions schedules-page-actions">
           <div
             className="schedules-table-tabs"
             ref={scheduleTabMenuRef}
@@ -1749,7 +1827,7 @@ export default function Schedules({ user }) {
                     className={`schedules-table-tab-option${activeScheduleTab === tab.value ? ' is-active' : ''}`}
                     aria-selected={activeScheduleTab === tab.value}
                     onClick={() => {
-                      setActiveScheduleTab(tab.value);
+                      selectScheduleTab(tab.value);
                       setIsScheduleTabMenuOpen(false);
                     }}
                   >
@@ -1761,7 +1839,38 @@ export default function Schedules({ user }) {
               </div>
             ) : null}
           </div>
+          <button type="button" className="dashboard-export-button" onClick={() => setExportTarget('table')}>
+            <Download size={15} aria-hidden="true" />
+            Export
+          </button>
+          <button type="button" className="dashboard-export-button" onClick={() => setIsImportOpen(true)}>
+            <FileUp size={15} aria-hidden="true" />
+            Import
+          </button>
+          <button type="button" className="dashboard-schedule-button schedules-add-button" onClick={() => openModal()}>
+            <CalendarPlus size={16} aria-hidden="true" />
+            Add Schedule
+          </button>
+        </div>
+      )}
+      <section className="dashboard-recent-card schedules-card">
+        <div className="dashboard-panel-header">
+          <div>
+            <span>{activeScheduleTabConfig.label}</span>
+            <p>Manage access schedules created for users.</p>
+          </div>
+          <label className="access-logs-search" aria-label="Search schedules">
+            <Search size={14} aria-hidden="true" />
+            <input
+              type="search"
+              placeholder="Search schedules..."
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+            />
+          </label>
+        </div>
 
+        <div className="schedules-table-filters">
           <div
             className="schedules-table-tabs schedules-status-filter"
             ref={kindFilterMenuRef}
@@ -1871,6 +1980,51 @@ export default function Schedules({ user }) {
               </div>
             ) : null}
           </div>
+          <div className="schedules-dates-row">
+            <div className="access-logs-dates schedules-dates">
+              <label>
+                <span>From</span>
+                <DateInput
+                  value={dateFrom}
+                  max={dateTo || undefined}
+                  onChange={(event) => changeDate(setDateFrom, event.target.value)}
+                />
+              </label>
+              <span className="access-logs-dates-divider" aria-hidden="true" />
+              <label>
+                <span>To</span>
+                <DateInput
+                  value={dateTo}
+                  min={dateFrom || undefined}
+                  onChange={(event) => changeDate(setDateTo, event.target.value)}
+                />
+              </label>
+              {dateFrom || dateTo ? (
+                <button
+                  type="button"
+                  className="access-logs-clear"
+                  aria-label="Clear dates"
+                  title="Clear dates"
+                  onClick={() => {
+                    setDateFrom('');
+                    setDateTo('');
+                  }}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              className="access-logs-reset"
+              aria-label="Refresh schedules"
+              title="Refresh schedules and clear filters"
+              disabled={isRefreshing}
+              onClick={refreshSchedules}
+            >
+              <RefreshCw size={15} className={isRefreshing ? 'sensor-memory-spin' : undefined} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <div className="dashboard-recent-table-wrap schedules-table-wrap">
@@ -1895,14 +2049,18 @@ export default function Schedules({ user }) {
                 <tr>
                   <td className="dashboard-recent-empty" colSpan={columns.length}>
                     <TableEmptyState description="Try another schedule view or adjust your filters.">
-                      {activeStatusFilter !== 'all'
-                        ? `No ${activeStatusFilterConfig.label.toLowerCase()} schedules found.`
-                        : null}
-                      {activeStatusFilter === 'all' && activeScheduleTab === 'all' && 'No schedules found.'}
-                      {activeStatusFilter === 'all' && activeScheduleTab === 'today' && 'No schedules found for today.'}
-                      {activeStatusFilter === 'all' && activeScheduleTab === 'incoming' && 'No incoming schedules found.'}
-                      {activeStatusFilter === 'all' && activeScheduleTab === 'recent' && 'No recently added schedules found.'}
-                      {activeStatusFilter === 'all' && activeScheduleTab === 'past' && 'No past schedules found.'}
+                      {searchQuery.trim() ? `No results for "${searchQuery.trim()}" in ${activeScheduleTabConfig.label}.` : (
+                        <>
+                          {activeStatusFilter !== 'all'
+                            ? `No ${activeStatusFilterConfig.label.toLowerCase()} schedules found.`
+                            : null}
+                          {activeStatusFilter === 'all' && activeScheduleTab === 'all' && (dateFrom || dateTo ? 'No schedules found for these dates.' : 'No schedules found.')}
+                          {activeStatusFilter === 'all' && activeScheduleTab === 'today' && 'No schedules found for today.'}
+                          {activeStatusFilter === 'all' && activeScheduleTab === 'incoming' && 'No incoming schedules found.'}
+                          {activeStatusFilter === 'all' && activeScheduleTab === 'recent' && 'No recently added schedules found.'}
+                          {activeStatusFilter === 'all' && activeScheduleTab === 'past' && 'No past schedules found.'}
+                        </>
+                      )}
                     </TableEmptyState>
                   </td>
                 </tr>

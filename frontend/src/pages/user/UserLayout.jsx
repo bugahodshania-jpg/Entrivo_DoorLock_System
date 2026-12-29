@@ -229,7 +229,7 @@ export default function UserLayout({ children, user, onLogout, navigationId }) {
   return (
     <DoorStatusProvider actorId={isStudent ? null : user?.id}>
     <ActionConfirmProvider user={user}>
-    <div className={portalLayoutClassName({ isCollapsed, isCompact, isMobileNavOpen, extra: 'user-portal-layout' })}>
+    <div className={portalLayoutClassName({ isCollapsed, isCompact, isMobileNavOpen, extra: `user-portal-layout${isStaff ? ' is-staff-portal' : ''}` })}>
       {isCompact && isMobileNavOpen ? (
         <button
           className="super-admin-nav-backdrop"

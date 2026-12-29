@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 286 300" fill="none">
+  <!-- A thin curve that glows on its upper side only. -->
+  <defs>
+    <linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="0" y1="284" x2="286" y2="50">
+      <stop offset="0" stop-color="#2fa873" stop-opacity=".25"/>
+      <stop offset=".6" stop-color="#2fa873"/>
+      <stop offset="1" stop-color="#2fa873" stop-opacity=".35"/>
+    </linearGradient>
+    <clipPath id="above"><path d="M0 284C40 262 62 250 100 236C160 214 215 178 250 130C268 104 279 78 286 50V0H0Z"/></clipPath>
+    <filter id="wide" filterUnits="userSpaceOnUse" x="-60" y="-60" width="406" height="420"><feGaussianBlur stdDeviation="20"/></filter>
+    <filter id="near" filterUnits="userSpaceOnUse" x="-60" y="-60" width="406" height="420"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+  <g stroke="url(#fade)" clip-path="url(#above)">
+    <path filter="url(#wide)" stroke-width="34" opacity=".2" d="M0 284C40 262 62 250 100 236C160 214 215 178 250 130C268 104 279 78 286 50"/>
+    <path filter="url(#near)" stroke-width="7" opacity=".2" d="M0 284C40 262 62 250 100 236C160 214 215 178 250 130C268 104 279 78 286 50"/>
+  </g>
+  <path stroke="url(#fade)" stroke-width="1.2" opacity=".42" d="M0 284C40 262 62 250 100 236C160 214 215 178 250 130C268 104 279 78 286 50"/>
+</svg>

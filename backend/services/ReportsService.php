@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/ScheduleStatusService.php';
+require_once __DIR__ . '/ScheduleAccessPolicy.php';
 
 /**
  * Builds the five classroom reports from access_log and schedules.
@@ -271,6 +272,7 @@ class ReportsService
                     'end' => $this->clockToMinutes($schedule['time_end']),
                     'startLabel' => $this->formatClock($schedule['time_start']),
                     'endLabel' => $this->formatClock($schedule['time_end']),
+                    'timeEnd' => (string) $schedule['time_end'],
                     'grace' => (int) ($schedule['grace_period_minutes'] ?? 15),
                     'kind' => $schedule['status'] === 'overridden' ? 'override' : ($schedule['schedule_kind'] ?: 'regular'),
                 ];
@@ -568,11 +570,20 @@ class ReportsService
         $extendedMinutes = [];
         $nowMinutes = ((int) date('G')) * 60 + (int) date('i');
         $today = date('Y-m-d');
+        $policy = new ScheduleAccessPolicy($this->pdo);
 
         foreach ($occurrences as $occurrence) {
             $entry = $this->firstEntry($logs, $occurrence);
             if ($entry === null) {
                 continue;
+            }
+
+            // Staff may stay for their work hours or room hours after the schedule ends, as at the door.
+            $allowedUntil = $policy->allowedUntil($occurrence['userId'], $occurrence['role'], $occurrence['date'], $occurrence['timeEnd']);
+            $session = $occurrence;
+            if ($allowedUntil !== $occurrence['timeEnd']) {
+                $session['end'] = $this->clockToMinutes($allowedUntil);
+                $session['endLabel'] = $this->formatClock($allowedUntil);
             }
 
             $exit = $exitTracking ? $this->matchingExit($logs, $occurrence, $entry) : null;
@@ -582,8 +593,8 @@ class ReportsService
 
             if ($exit !== null) {
                 $actualExit = $this->formatMinutes($exit['minutes']);
-                if ($exit['minutes'] > $occurrence['end']) {
-                    $minutes = $exit['minutes'] - $occurrence['end'];
+                if ($exit['minutes'] > $session['end']) {
+                    $minutes = $exit['minutes'] - $session['end'];
                     $status = 'Extended';
                     $extendedBy = $this->formatDuration($minutes);
                     $extended++;
@@ -591,7 +602,7 @@ class ReportsService
                 } else {
                     $status = 'On Time';
                 }
-            } elseif ($exitTracking && $this->sessionHasEnded($occurrence, $today, $nowMinutes)) {
+            } elseif ($exitTracking && $this->sessionHasEnded($session, $today, $nowMinutes)) {
                 $status = 'Still Inside';
                 $stillInside++;
             }
@@ -604,7 +615,7 @@ class ReportsService
                 'user' => $occurrence['userName'],
                 'role' => $this->roleLabel($occurrence['role']),
                 'scheduledStart' => $occurrence['startLabel'],
-                'scheduledEnd' => $occurrence['endLabel'],
+                'scheduledEnd' => $session['endLabel'],
                 'actualExit' => $actualExit,
                 'extendedBy' => $extendedBy,
                 'status' => $status,

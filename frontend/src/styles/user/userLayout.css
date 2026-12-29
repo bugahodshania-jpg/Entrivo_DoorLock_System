@@ -1,3 +1,19 @@
 .user-portal-layout .super-admin-logo-text small {
   text-transform: none;
 }
+
+/* Staff: the header profile button in the sidebar's green and gold. */
+.is-staff-portal .super-admin-topbar-profile {
+  background: #08281c;
+  border: 2px solid #f0c423;
+}
+
+.is-staff-portal .super-admin-topbar-profile:hover,
+.is-staff-portal .super-admin-topbar-profile[aria-expanded='true'] {
+  background: #164b36;
+  border-color: #f0c423;
+}
+
+.is-staff-portal .super-admin-topbar-avatar {
+  color: #f0c423;
+}

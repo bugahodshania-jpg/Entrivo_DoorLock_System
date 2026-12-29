@@ -24,6 +24,7 @@ import {
   UserPlus,
   Users,
   X,
+  Power,
 } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import { useActionConfirm } from '../../components/ActionConfirm';
@@ -647,8 +648,19 @@ function emptyWorkWeek() {
   return WORK_WEEK_DAYS.map(([day, name]) => ({ day, name, enabled: false, start: '08:00', end: '17:00' }));
 }
 
+// Checked at first for someone with no hours yet.
+/** The chosen days and times as text, to compare two weeks. */
+function workWeekKey(days) {
+  return days.filter((item) => item.enabled).map((item) => `${item.day} ${item.start}-${item.end}`).join(',');
+}
+
+function defaultWorkWeek() {
+  return emptyWorkWeek().map((item) => ({ ...item, enabled: item.day <= 5 }));
+}
+
 function workWeekFromApi(days) {
   const saved = new Map((Array.isArray(days) ? days : []).filter((item) => item?.start && item?.end).map((item) => [Number(item.day), item]));
+  if (saved.size === 0) return defaultWorkWeek();
   return emptyWorkWeek().map((item) => (saved.has(item.day)
     ? { ...item, enabled: true, start: saved.get(item.day).start, end: saved.get(item.day).end }
     : item));
@@ -657,7 +669,7 @@ function workWeekFromApi(days) {
 // Roles an account can be switched between in the Change Role modal.
 const ROLE_CHANGE_OPTIONS = [
   { value: 'faculty', label: 'Faculty', description: 'Teaching account. Enters the room with an approved schedule or override.' },
-  { value: 'staff', label: 'Staff', description: 'Non-teaching account. Enters with a schedule or override, or during room hours if a Super Admin allows it.' },
+  { value: 'staff', label: 'Staff', description: 'Non-teaching account. Enters with a schedule or override, or during work hours if a Super Admin turns them on.' },
 ];
 
 const DOOR_ACCESS_OPTIONS = [
@@ -675,9 +687,9 @@ const DOOR_ACCESS_OPTIONS = [
 
 export default function ManageUsers({ user: currentUser } = {}) {
   const confirmAction = useActionConfirm();
-  // Staff room hours: staff a Super Admin allowed to enter during the room's
-  // daily hours without a schedule. Admins see it; only a Super Admin changes it.
-  const [roomAccess, setRoomAccess] = useState({ label: '6:00 AM – 9:00 PM', enabled: true, allowed: new Set(), adminNeedsSchedule: new Set(), workHours: {}, canEdit: false });
+  // Staff whose hours a Super Admin turned on (allowed) enter without a schedule,
+  // see staffHoursState(). Admins see it; only a Super Admin changes it.
+  const [roomAccess, setRoomAccess] = useState({ label: '6:00 AM – 9:00 PM', start: '06:00', end: '21:00', enabled: true, allowed: new Set(), adminNeedsSchedule: new Set(), workHours: {}, canEdit: false });
   const [roomAccessNotice, setRoomAccessNotice] = useState('');
   const [roleChangeNotice, setRoleChangeNotice] = useState('');
 
@@ -685,6 +697,8 @@ export default function ManageUsers({ user: currentUser } = {}) {
     if (!data?.hours) return;
     setRoomAccess({
       label: data.hours.label,
+      start: data.hours.start,
+      end: data.hours.end,
       enabled: data.hours.enabled !== false,
       allowed: new Set(data.allowed_user_ids || []),
       adminNeedsSchedule: new Set((data.admin_schedule_required_ids || []).map(Number)),
@@ -711,7 +725,15 @@ export default function ManageUsers({ user: currentUser } = {}) {
 
   async function openWorkHoursModal(user) {
     if (!user?.id || user.role !== 'staff' || !roomAccess.canEdit) return;
-    setWorkHoursUser({ id: Number(user.id), name: user.name });
+    const { isOn, own } = staffHoursState(user.id);
+    // They enter by the staff room hours now, so the window starts from those.
+    const usesRoomHours = isOn && !own && roomAccess.enabled;
+    // turnsOn: opened from Turn On Work Hours; saving the hours is what turns them on.
+    const person = {
+      id: Number(user.id), name: user.name, turnsOn: !isOn, usesRoomHours,
+      current: !isOn ? '' : own || (usesRoomHours ? `Every day, ${roomAccess.label} (staff room hours)` : 'None'),
+    };
+    setWorkHoursUser(person);
     setWorkHoursDays(emptyWorkWeek());
     setWorkHoursError('');
     setIsWorkHoursLoading(true);
@@ -719,7 +741,12 @@ export default function ManageUsers({ user: currentUser } = {}) {
       const response = await axiosClient.get('/api/door_control.php', {
         params: { view: 'work_hours', actor_id: currentUser?.id, user_id: Number(user.id) },
       });
-      setWorkHoursDays(workWeekFromApi(response.data?.days));
+      const days = usesRoomHours
+        ? emptyWorkWeek().map((item) => ({ ...item, enabled: true, start: roomAccess.start, end: roomAccess.end }))
+        : workWeekFromApi(response.data?.days);
+      setWorkHoursDays(days);
+      // What is in use now, to tell whether anything was changed.
+      if (own || usesRoomHours) setWorkHoursUser({ ...person, inUse: workWeekKey(days) });
     } catch (error) {
       setWorkHoursError(error.response?.data?.message || 'The work hours could not be loaded right now.');
     } finally {
@@ -747,12 +774,21 @@ export default function ManageUsers({ user: currentUser } = {}) {
       setWorkHoursError(`${invalid.name}: choose a start time before the end time.`);
       return;
     }
+    if (workHoursUser.turnsOn && !chosen.length) {
+      setWorkHoursError('Choose at least one work day.');
+      return;
+    }
+    // Unchanged: nothing to save, and someone on the staff room hours keeps following them.
+    if (!workHoursUser.turnsOn && workHoursUser.inUse === workWeekKey(workHoursDays)) {
+      setWorkHoursError('Nothing was changed. Change a day or time first, or click Cancel.');
+      return;
+    }
     const password = await confirmAction({
-      title: chosen.length ? `Save work hours for ${workHoursUser.name}?` : `Clear the work hours of ${workHoursUser.name}?`,
+      title: chosen.length ? `${workHoursUser.turnsOn ? 'Turn on' : 'Save'} work hours for ${workHoursUser.name}?` : `Clear the work hours of ${workHoursUser.name}?`,
       message: chosen.length
-        ? `${workHoursUser.name} will be able to enter during these hours without a schedule, online and offline. On days off and outside them they need a schedule or an approved override (work hours replace the staff room hours).`
-        : `${workHoursUser.name} will need a schedule or an approved override to enter.`,
-      confirmLabel: chosen.length ? 'Save Work Hours' : 'Clear Work Hours',
+        ? `${workHoursUser.name} will be able to enter during these hours without a schedule, online and offline. On days off and outside them they need a schedule or an approved override.`
+        : `This also turns their work hours off. ${workHoursUser.name} will need a schedule or an approved override to enter.`,
+      confirmLabel: !chosen.length ? 'Clear Work Hours' : workHoursUser.turnsOn ? 'Turn On Work Hours' : 'Save Work Hours',
       danger: !chosen.length,
       returnPassword: true,
     });
@@ -839,26 +875,64 @@ export default function ManageUsers({ user: currentUser } = {}) {
       .catch(() => {});
   }, [currentUser?.id]);
 
+  // One switch per staff member: on = they enter without a schedule during their
+  // own work hours, or during the staff room hours when none are set.
+  function staffHoursState(userId) {
+    const isOn = roomAccess.allowed.has(Number(userId));
+    const own = roomAccess.workHours[userId] || '';
+    const needs = 'A schedule or an approved override is needed to enter.';
+    if (!isOn) {
+      return {
+        isOn, own, works: false, title: 'Off', badge: own ? 'Hours off' : '',
+        detail: own ? `${needs} The saved hours (${own}) are kept for when this is turned on again.` : needs,
+      };
+    }
+    if (own) return { isOn, own, works: true, title: 'On', badge: 'Work hours', detail: `Enters during ${own} without a schedule.` };
+    return roomAccess.enabled
+      ? { isOn, own, works: true, title: 'On (staff room hours)', badge: 'Room hours', detail: `No hours of their own, so the staff room hours are used: ${roomAccess.label}, every day, without a schedule.` }
+      : { isOn, own, works: false, title: 'On (staff room hours are off)', badge: 'Hours off', detail: `No hours of their own, and the staff room hours are turned off in Settings. ${needs}` };
+  }
+
+  // Turning on someone with no hours yet starts with choosing them, so they are never forgotten.
+  function switchWorkHours(user) {
+    const { isOn, own } = staffHoursState(user.id);
+    if (!isOn && !own) openWorkHoursModal(user);
+    else toggleRoomAccess(user);
+  }
+
+  async function chooseRoomHours() {
+    const person = workHoursUser;
+    if (await toggleRoomAccess(person)) closeWorkHoursModal({ force: true });
+  }
+
+  /** Turn on (their saved hours, or the staff room hours when none) or off. True when saved. */
   async function toggleRoomAccess(user) {
-    const allow = !roomAccess.allowed.has(Number(user.id));
+    const { isOn, own } = staffHoursState(user.id);
+    const allow = !isOn;
     const password = await confirmAction({
-      title: allow ? `Allow ${user.name} during room hours?` : `Remove ${user.name} from room hours?`,
+      title: allow ? `Turn on work hours for ${user.name}?` : `Turn off work hours for ${user.name}?`,
       message: allow
-        ? `${user.name} will be able to enter every day from ${roomAccess.label} without a schedule. Outside those hours they still need a schedule. Their portal privileges do not change.`
-        : `${user.name} will need a schedule or an approved override again to enter.`,
-      confirmLabel: allow ? 'Allow room hours' : 'Remove room hours',
+        ? own
+          ? `${user.name} will be able to enter during their work hours (${own}) without a schedule. Outside them they still need a schedule or an approved override.`
+          : roomAccess.enabled
+            ? `${user.name} will be able to enter during the staff room hours, ${roomAccess.label}, every day, without a schedule. You can still set their own work hours later.`
+            : `${user.name} has no hours of their own yet and the staff room hours are turned off in Settings, so they will still need a schedule. After turning this on, use Set Work Hours to choose their own days and times.`
+        : `${user.name} will need a schedule or an approved override to enter.${own ? ' Their saved hours are kept for when you turn this on again.' : ''}`,
+      confirmLabel: allow ? 'Turn on work hours' : 'Turn off work hours',
       danger: !allow,
       returnPassword: true,
     });
-    if (!password) return;
+    if (!password) return false;
     try {
       const response = await axiosClient.post('/api/door_control.php', {
         action: 'staff_room_access', actor_id: currentUser?.id, password, user_id: Number(user.id), allowed: allow,
       });
       applyRoomAccess(response.data);
       setRoomAccessNotice(response.data?.message || 'Saved.');
+      return true;
     } catch (error) {
-      setErrorMessage(error.response?.data?.message || 'Room hours access could not be changed right now.');
+      setErrorMessage(error.response?.data?.message || 'Work hours could not be changed right now.');
+      return false;
     }
   }
 
@@ -890,13 +964,11 @@ export default function ManageUsers({ user: currentUser } = {}) {
     }
     const labelOf = (role) => ROLE_CHANGE_OPTIONS.find((option) => option.value === role)?.label || role;
     const nextLabel = labelOf(roleChangeChoice);
-    const losesRoomHours = roleChangeUser.role === 'staff' && roomAccess.allowed.has(roleChangeUser.id);
-    const losesWorkHours = roleChangeUser.role === 'staff' && Boolean(roomAccess.workHours[roleChangeUser.id]);
-    const staffOnlyLost = [losesWorkHours ? 'work hours' : '', losesRoomHours ? 'room hours access' : ''].filter(Boolean).join(' and ');
+    const losesWorkHours = roleChangeUser.role === 'staff' && (staffHoursState(roleChangeUser.id).isOn || Boolean(staffHoursState(roleChangeUser.id).own));
     const password = await confirmAction({
       title: `Change role to ${nextLabel}?`,
       message: `${roleChangeUser.name || 'This user'} will move from ${labelOf(roleChangeUser.role)} to ${nextLabel}. Their profile, schedules, fingerprints, RFID cards and logs stay the same.${
-        staffOnlyLost ? ` Their ${staffOnlyLost} ${staffOnlyLost.includes(' and ') ? 'are' : 'is'} for staff only, so ${staffOnlyLost.includes(' and ') ? 'they' : 'it'} will be removed.` : ''
+        losesWorkHours ? ' Their work hours are for staff only, so they will be removed.' : ''
       }`,
       confirmLabel: 'Change Role',
       returnPassword: true,
@@ -911,7 +983,7 @@ export default function ManageUsers({ user: currentUser } = {}) {
       setRoleChangeNotice(response.data?.message || `Role changed to ${nextLabel}.`);
       closeRoleChangeModal({ force: true });
       await reloadUsers();
-      if (losesRoomHours || losesWorkHours) reloadRoomAccess();
+      if (losesWorkHours) reloadRoomAccess();
     } catch (error) {
       setRoleChangeError(error.response?.data?.message || 'The role could not be changed right now.');
     } finally {
@@ -2158,6 +2230,7 @@ export default function ManageUsers({ user: currentUser } = {}) {
     }
   }
 
+  const canViewPending = userHasPrivilege(currentUser, 'pending_registrations');
   const canRegisterCurrentTab =
     currentUser?.role !== 'admin' || activeTabConfig.key === 'students';
 
@@ -2183,14 +2256,29 @@ export default function ManageUsers({ user: currentUser } = {}) {
         ))}
       </section>
 
-      {userHasPrivilege(currentUser, 'pending_registrations') ? (
-        <a
-          className="manage-users-register-button is-link"
-          href={`/${currentUser?.role === 'super_admin' ? 'super-admin' : 'admin'}/pending-registrations`}
-        >
-          <ClipboardCheck size={16} aria-hidden="true" />
-          Pending registration
-        </a>
+      {canViewPending || canRegisterCurrentTab ? (
+        <div className="fingerprint-page-actions">
+          {canViewPending ? (
+            <a
+              className="dashboard-export-button"
+              href={`/${currentUser?.role === 'super_admin' ? 'super-admin' : 'admin'}/pending-registrations`}
+            >
+              <ClipboardCheck size={16} aria-hidden="true" />
+              Pending registration
+            </a>
+          ) : null}
+          {canRegisterCurrentTab ? (
+            <button
+              type="button"
+              className="manage-users-register-button"
+              onClick={handleRegisterUser}
+              disabled={isLoading || Boolean(errorMessage)}
+            >
+              <UserPlus size={16} aria-hidden="true" />
+              {registerButtonLabel}
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       <section className="dashboard-recent-card manage-users-card">
@@ -2335,17 +2423,6 @@ export default function ManageUsers({ user: currentUser } = {}) {
             ) : null}
           </div>
           <div className="manage-users-filter-actions" aria-label="Manage user actions">
-            {canRegisterCurrentTab ? (
-              <button
-                type="button"
-                className="manage-users-register-button"
-                onClick={handleRegisterUser}
-                disabled={isLoading || Boolean(errorMessage)}
-              >
-                <UserPlus size={16} aria-hidden="true" />
-                {registerButtonLabel}
-              </button>
-            ) : null}
             <label className="manage-users-search" aria-label="Search users">
               <Search size={16} aria-hidden="true" />
               <input
@@ -2433,17 +2510,9 @@ export default function ManageUsers({ user: currentUser } = {}) {
                       </td>
                       <td>
                         <strong>{formatRoleLabel(user.role)}</strong>
-                        {user.role === 'staff' && roomAccess.allowed.has(Number(user.id)) ? (
-                          <span className={`manage-users-room-hours${roomAccess.enabled ? '' : ' is-off'}`}
-                            title={roomAccess.enabled
-                              ? `Can enter during room hours (${roomAccess.label}) without a schedule`
-                              : 'Allowed, but the staff room hours are turned off in Settings'}>
-                            <DoorOpen size={12} aria-hidden="true" /> Room hours{roomAccess.enabled ? '' : ' (off)'}
-                          </span>
-                        ) : null}
-                        {user.role === 'staff' && roomAccess.workHours[user.id] ? (
-                          <span className="manage-users-room-hours" title={`Work hours: ${roomAccess.workHours[user.id]}`}>
-                            <Clock3 size={12} aria-hidden="true" /> Work hours
+                        {user.role === 'staff' && staffHoursState(user.id).badge ? (
+                          <span className={`manage-users-room-hours${staffHoursState(user.id).works ? '' : ' is-off'}`} title={staffHoursState(user.id).detail}>
+                            <Clock3 size={12} aria-hidden="true" /> {staffHoursState(user.id).badge}
                           </span>
                         ) : null}
                         {user.role === 'admin' && roomAccess.adminNeedsSchedule.has(Number(user.id)) ? (
@@ -2475,17 +2544,17 @@ export default function ManageUsers({ user: currentUser } = {}) {
                               disabled: isPasswordSaving,
                             },
                             {
-                              label: 'Work Hours',
-                              icon: Clock3,
-                              onClick: () => openWorkHoursModal(user),
-                              disabled: isWorkHoursSaving,
+                              label: staffHoursState(user.id).isOn ? 'Turn Off Work Hours' : 'Turn On Work Hours',
+                              icon: Power,
+                              onClick: () => switchWorkHours(user),
                               hidden: user.role !== 'staff' || !roomAccess.canEdit,
                             },
                             {
-                              label: roomAccess.allowed.has(Number(user.id)) ? 'Remove Room Hours' : 'Allow Room Hours',
-                              icon: DoorOpen,
-                              onClick: () => toggleRoomAccess(user),
-                              hidden: user.role !== 'staff' || !roomAccess.canEdit,
+                              label: roomAccess.workHours[user.id] ? 'Edit Work Hours' : 'Set Work Hours',
+                              icon: Clock3,
+                              onClick: () => openWorkHoursModal(user),
+                              disabled: isWorkHoursSaving,
+                              hidden: user.role !== 'staff' || !roomAccess.canEdit || !staffHoursState(user.id).isOn,
                             },
                             {
                               label: 'Door Access',
@@ -2664,41 +2733,22 @@ export default function ManageUsers({ user: currentUser } = {}) {
                       <h3>Door access</h3>
                       <div className="manage-users-room-row">
                         <div>
-                          <strong>Work hours: {roomAccess.workHours[viewUser.id] ? 'Set' : 'Not set'}</strong>
-                          <p>
-                            {roomAccess.workHours[viewUser.id]
-                              ? `Enters during ${roomAccess.workHours[viewUser.id]} without a schedule.`
-                              : 'No weekly work hours. A Super Admin can set them so this staff member enters without a schedule.'}
-                          </p>
+                          <strong>Work hours: {staffHoursState(viewUser.id).title}</strong>
+                          <p>{staffHoursState(viewUser.id).detail}</p>
                         </div>
                         {roomAccess.canEdit ? (
-                          <button type="button" className="manage-users-room-button" onClick={() => openWorkHoursModal(viewUser)}>
-                            <Clock3 size={14} aria-hidden="true" />
-                            {roomAccess.workHours[viewUser.id] ? 'Edit' : 'Set'}
-                          </button>
-                        ) : null}
-                      </div>
-                      <div className="manage-users-room-row">
-                        <div>
-                          <strong>
-                            Room hours:{' '}{roomAccess.allowed.has(Number(viewUser.id)) ? 'Allowed' : 'Not allowed'}
-                            {roomAccess.workHours[viewUser.id] && roomAccess.allowed.has(Number(viewUser.id)) ? ' (not used)' : ''}
-                          </strong>
-                          <p>
-                            {roomAccess.workHours[viewUser.id] && roomAccess.allowed.has(Number(viewUser.id))
-                              ? 'Not used while work hours are set: work hours replace the room hours for this staff member.'
-                              : roomAccess.allowed.has(Number(viewUser.id)) && !roomAccess.enabled
-                              ? 'The staff room hours are turned off in Settings, so a schedule or override is needed until they are turned on again.'
-                              : roomAccess.allowed.has(Number(viewUser.id))
-                              ? `Enters every day from ${roomAccess.label} without a schedule. Outside those hours a schedule or override is needed.`
-                              : `Needs a schedule or an approved override to enter. A Super Admin can allow entry during room hours (${roomAccess.label}).`}
-                          </p>
-                        </div>
-                        {roomAccess.canEdit ? (
-                          <button type="button" className="manage-users-room-button" onClick={() => toggleRoomAccess(viewUser)}>
-                            <DoorOpen size={14} aria-hidden="true" />
-                            {roomAccess.allowed.has(Number(viewUser.id)) ? 'Remove' : 'Allow'}
-                          </button>
+                          <div className="manage-users-room-actions">
+                            <button type="button" className="manage-users-room-button" onClick={() => switchWorkHours(viewUser)}>
+                              <Power size={14} aria-hidden="true" />
+                              {staffHoursState(viewUser.id).isOn ? 'Turn off' : 'Turn on'}
+                            </button>
+                            {staffHoursState(viewUser.id).isOn ? (
+                              <button type="button" className="manage-users-room-button" onClick={() => openWorkHoursModal(viewUser)}>
+                                <Clock3 size={14} aria-hidden="true" />
+                                {roomAccess.workHours[viewUser.id] ? 'Edit hours' : 'Set hours'}
+                              </button>
+                            ) : null}
+                          </div>
                         ) : null}
                       </div>
                     </section>
@@ -3783,8 +3833,10 @@ export default function ManageUsers({ user: currentUser } = {}) {
             >
               <header>
                 <div>
-                  <h2 id="manage-user-work-hours-title">Work Hours</h2>
-                  <p>{`Set the weekly work hours of ${workHoursUser.name}.`}</p>
+                  <h2 id="manage-user-work-hours-title">{workHoursUser.turnsOn ? 'Turn On Work Hours' : 'Work Hours'}</h2>
+                  <p>{workHoursUser.turnsOn
+                    ? `Check the days and times of ${workHoursUser.name}, then save to turn them on.`
+                    : `Update the weekly work hours of ${workHoursUser.name}.`}</p>
                 </div>
                 <button
                   type="button"
@@ -3797,6 +3849,13 @@ export default function ManageUsers({ user: currentUser } = {}) {
               </header>
 
               <div className="pending-registration-review-body manage-users-privileges-body">
+                {workHoursUser.current ? (
+                  <p className="manage-users-work-hours-current">
+                    <strong>Current hours</strong>
+                    <span>{workHoursUser.current}</span>
+                    {workHoursUser.usesRoomHours ? <small>If you change and save these, {workHoursUser.name} gets their own hours and no longer follows the staff room hours in Settings.</small> : null}
+                  </p>
+                ) : null}
                 <section className="manage-users-privileges-list-card">
                   <div className="manage-users-work-hours-head">
                     <h3>Weekly hours</h3>
@@ -3805,7 +3864,7 @@ export default function ManageUsers({ user: currentUser } = {}) {
                       className="manage-users-room-button"
                       disabled={isWorkHoursSaving || isWorkHoursLoading}
                       onClick={() => {
-                        setWorkHoursDays(emptyWorkWeek().map((item) => ({ ...item, enabled: item.day <= 5 })));
+                        setWorkHoursDays(defaultWorkWeek());
                         setWorkHoursError('');
                       }}
                     >
@@ -3853,9 +3912,20 @@ export default function ManageUsers({ user: currentUser } = {}) {
                     </ul>
                   )}
                   <p className="manage-users-privileges-hint">
-                    During these hours the door lets this staff member in without a schedule, online and offline. Work hours replace the staff room hours for this person: on days off and outside these hours they need a schedule or an approved override. They see these hours on their My Work Schedule page.
+                    During these hours the door lets this staff member in without a schedule, online and offline. Turning work hours off later keeps these hours. On days off and outside these hours they need a schedule or an approved override. They see these hours on their My Work Schedule page.
                   </p>
                 </section>
+                {workHoursUser.turnsOn && roomAccess.enabled ? (
+                  <section className="manage-users-work-hours-room" aria-labelledby="manage-users-shared-hours-title">
+                    <div>
+                      <h3 id="manage-users-shared-hours-title">No fixed work days?</h3>
+                      <p>For staff such as a room keeper. They can enter every day, {roomAccess.label}, and the days checked above are not used.</p>
+                    </div>
+                    <button type="button" className="manage-users-room-button" disabled={isWorkHoursSaving || isWorkHoursLoading} onClick={chooseRoomHours}>
+                      Use Staff Room Hours
+                    </button>
+                  </section>
+                ) : null}
                 {workHoursError ? (
                   <p className="pending-registration-review-note" role="alert">{workHoursError}</p>
                 ) : null}
@@ -3871,7 +3941,7 @@ export default function ManageUsers({ user: currentUser } = {}) {
                   Cancel
                 </button>
                 <button type="submit" className="pending-registration-approve" disabled={isWorkHoursSaving || isWorkHoursLoading}>
-                  {isWorkHoursSaving ? 'Saving...' : 'Save Work Hours'}
+                  {isWorkHoursSaving ? 'Saving...' : workHoursUser.turnsOn ? 'Save and Turn On' : 'Save Work Hours'}
                 </button>
               </footer>
             </form>
@@ -3982,7 +4052,7 @@ export default function ManageUsers({ user: currentUser } = {}) {
       }}
     />
     <DeleteRequestToast message={deleteNotice} title="Delete request" onClose={() => setDeleteNotice('')} />
-    <DeleteRequestToast message={roomAccessNotice} title="Room hours" onClose={() => setRoomAccessNotice('')} />
+    <DeleteRequestToast message={roomAccessNotice} title="Work hours" onClose={() => setRoomAccessNotice('')} />
     <DeleteRequestToast message={roleChangeNotice} title="Role changed" onClose={() => setRoleChangeNotice('')} />
     <ErrorNoticeModal
       open={Boolean(errorMessage)}

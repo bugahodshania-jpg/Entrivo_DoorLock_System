@@ -7,7 +7,6 @@ const sparkPoints = 14;
 const spark = { width: 84, height: 34, pad: 3 };
 
 const comparedTo = {
-  all: 'last week',
   today: 'yesterday',
   week: 'last week',
   month: 'last month',
@@ -43,10 +42,6 @@ function periodWindow(range) {
   const today = getManilaDateStamp();
   const clock = formatDateInManila(new Date(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const now = Date.parse(`${today}T${clock}:00Z`);
-  if (range === 'all') {
-    // All time has no earlier period, so compare the last 7 days with the 7 before.
-    return { previousStart: now - 14 * dayMs, start: now - 7 * dayMs, now };
-  }
   const year = Number(today.slice(0, 4));
   const month = Number(today.slice(5, 7));
   const [previousStart, start] = {
@@ -58,11 +53,8 @@ function periodWindow(range) {
   return { previousStart, start, now };
 }
 
-/** The dates of the period before this one, or null when the loaded report already has them. */
+/** The dates of the period before this one. */
 export function previousPeriodDates(range) {
-  if (range === 'all') {
-    return null;
-  }
   const { previousStart, start } = periodWindow(range);
   return { dateFrom: toStamp(previousStart), dateTo: toStamp(start - dayMs) };
 }

@@ -8,11 +8,11 @@
 }
 
 .activity-logs-page .dashboard-recent-card {
-  padding: 20px 22px 12px;
+  padding: 16px 16px 12px;
 }
 
 .activity-logs-page .dashboard-panel-header {
-  align-items: center;
+  align-items: flex-start;
   margin-bottom: 18px;
 }
 
@@ -179,7 +179,7 @@
   align-items: center;
   background: #ffffff;
   border: 1px solid #cfe0d7;
-  border-radius: 8px;
+  border-radius: 4px;
   color: #0c4b2d;
   cursor: pointer;
   display: inline-flex;
@@ -188,8 +188,8 @@
   font-size: 13px;
   font-weight: 700;
   gap: 8px;
-  height: 34px;
-  padding: 0 14px;
+  height: 30px;
+  padding: 0 12px;
 }
 
 .activity-logs-export:hover {

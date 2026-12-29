@@ -5,7 +5,7 @@
 .sensor-memory-header h1 { color: #10251d; font-size: 18px; font-weight: 700; margin: 0; }
 .sensor-memory-header p { margin: 6px 0 0; max-width: 570px; }
 .sensor-memory-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
-.sensor-memory-button { align-items: center; background: #fff; border: 1px solid #cdded4; border-radius: 5px; color: #0c4b2d; cursor: pointer; display: inline-flex; flex-shrink: 0; font: inherit; font-size: 12px; font-weight: 600; gap: 7px; justify-content: center; min-height: 35px; padding: 8px 12px; white-space: nowrap; }
+.sensor-memory-button { align-items: center; background: #fff; border: 1px solid #cdded4; border-radius: 4px; color: #0c4b2d; cursor: pointer; display: inline-flex; flex-shrink: 0; font: inherit; font-size: 12px; font-weight: 600; gap: 7px; justify-content: center; min-height: 30px; padding: 5px 12px; white-space: nowrap; }
 .sensor-memory-button:hover:not(:disabled) { background: #f1f7f3; border-color: #a7c5b3; }
 .sensor-memory-button.is-danger { background: #fff; border-color: #e3b4b4; color: #9d3030; }
 .sensor-memory-button.is-danger:hover:not(:disabled) { background: #fdf4f4; border-color: #d7a0a0; }
@@ -30,6 +30,7 @@
 .sensor-memory-notice p { color: inherit; font-size: 12px; line-height: 1.6; margin: 3px 0 0; }
 .sensor-memory-notice.is-error { background: #fff3f1; border-color: #f0d4ce; color: #a13e2e; font-size: 12px; }
 .sensor-memory-notice.is-warning { background: #fff9ed; border-color: #eddfbe; color: #876322; }
+.sensor-memory-notice.is-dark { background: #0c4b2d; border-color: #0c4b2d; color: #fff; }
 .sensor-memory-snapshot { align-items: center; background: #f7faf8; border: 1px solid #e0e9e3; border-radius: 5px; color: #52725d; display: flex; gap: 10px; margin-bottom: 18px; padding: 12px 14px; }
 .sensor-memory-snapshot > svg { flex-shrink: 0; }
 .sensor-memory-snapshot strong { color: #32513e; font-size: 12px; font-weight: 600; }

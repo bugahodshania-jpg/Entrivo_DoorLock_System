@@ -75,6 +75,18 @@ final class StaffRoomAccess
         }
     }
 
+    /** Turn a staff member's hours (their own work hours, or these room hours) on or off. */
+    public static function setAllowed(PDO $pdo, int $userId, bool $allowed, int $actorId): void
+    {
+        self::ensureSchema($pdo);
+        if ($allowed) {
+            $pdo->prepare('INSERT INTO staff_room_access (user_id, granted_by, granted_at) VALUES (?, ?, NOW())
+                ON DUPLICATE KEY UPDATE granted_by = VALUES(granted_by), granted_at = NOW()')->execute([$userId, $actorId]);
+        } else {
+            $pdo->prepare('DELETE FROM staff_room_access WHERE user_id = ?')->execute([$userId]);
+        }
+    }
+
     /** @return list<int> */
     public static function allowedUserIds(PDO $pdo): array
     {

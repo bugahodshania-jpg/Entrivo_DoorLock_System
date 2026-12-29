@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Eye,
   Pencil,
+  Search,
   Send,
   ShieldAlert,
   X,
@@ -15,6 +16,7 @@ import { useActionConfirm } from '../../components/ActionConfirm';
 import ErrorNoticeModal from '../../components/ErrorNoticeModal';
 import PortalToast from '../../components/PortalToast';
 import { getManilaDateStamp } from '../../utils/dateTime';
+import { searchRows } from '../../utils/tableSearch';
 import '../../styles/superAdmin/dashboard.css';
 import '../../styles/superAdmin/schedules.css';
 import '../../styles/superAdmin/accessLogs.css';
@@ -123,6 +125,21 @@ function getOverrideRequestedParts(override) {
   return splitDateTimeLabel(override.createdAt);
 }
 
+// The values a request shows in the table.
+function getOverrideSearchCells(override) {
+  const accessParts = getOverrideAccessParts(override);
+  const requestedParts = getOverrideRequestedParts(override);
+
+  return [
+    override.reason,
+    accessParts.dateLabel,
+    accessParts.timeLabel,
+    requestedParts.dateLabel,
+    requestedParts.timeLabel,
+    override.stateLabel || 'Pending',
+  ];
+}
+
 export default function RequestOverride({ user }) {
   const confirmAction = useActionConfirm();
   const statusFilterMenuRef = useRef(null);
@@ -136,10 +153,20 @@ export default function RequestOverride({ user }) {
   const [overrides, setOverrides] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [toast, setToast] = useState(null);
+  // Sent from My Schedule, which opens this page afterwards (?sent=1).
+  const [toast, setToast] = useState(() => (new URLSearchParams(window.location.search).has('sent')
+    ? {
+      type: 'success',
+      title: 'Request sent',
+      message: `Your override request is waiting for approval. Once approved, it will show in ${user?.role === 'staff' ? 'My Work Schedule' : 'My Schedule'}.`,
+    }
+    : null));
   const [errorMessage, setErrorMessage] = useState('');
   const [formError, setFormError] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [isStatusFilterMenuOpen, setIsStatusFilterMenuOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [viewOverride, setViewOverride] = useState(null);
@@ -152,10 +179,11 @@ export default function RequestOverride({ user }) {
   const rowsPerPage = 7;
 
   useEffect(() => {
-    // Opened from the dashboard: drop ?new=1 so a reload does not reopen the form.
+    // Drop ?new=1 and ?sent=1 so a reload does not reopen the form or repeat the message.
     const url = new URL(window.location.href);
-    if (url.searchParams.has('new')) {
+    if (url.searchParams.has('new') || url.searchParams.has('sent')) {
       url.searchParams.delete('new');
+      url.searchParams.delete('sent');
       window.history.replaceState(window.history.state, '', url);
     }
   }, []);
@@ -234,7 +262,7 @@ export default function RequestOverride({ user }) {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [statusFilter]);
+  }, [statusFilter, searchQuery, dateFrom, dateTo]);
 
   useEffect(() => {
     if (!isStatusFilterMenuOpen && !viewOverride && !editingOverride && !cancelOverride) {
@@ -277,24 +305,34 @@ export default function RequestOverride({ user }) {
     viewOverride,
   ]);
 
+  // The dates are the day of access, not the day it was requested.
+  const matchingOverrides = useMemo(() => {
+    const inDates = overrides.filter((item) => {
+      const accessDate = item.scheduleDate || '';
+      return (!dateFrom || accessDate >= dateFrom) && (!dateTo || (accessDate && accessDate <= dateTo));
+    });
+
+    return searchRows(inDates, searchQuery, getOverrideSearchCells);
+  }, [dateFrom, dateTo, overrides, searchQuery]);
+
   const statusCounts = useMemo(() => {
-    const counts = { all: overrides.length };
+    const counts = { all: matchingOverrides.length };
     statusFilterOptions.forEach((option) => {
       if (option.value === 'all') {
         return;
       }
-      counts[option.value] = overrides.filter((item) => item.state === option.value).length;
+      counts[option.value] = matchingOverrides.filter((item) => item.state === option.value).length;
     });
     return counts;
-  }, [overrides]);
+  }, [matchingOverrides]);
 
   const visibleOverrides = useMemo(() => {
     if (statusFilter === 'all') {
-      return overrides;
+      return matchingOverrides;
     }
 
-    return overrides.filter((item) => item.state === statusFilter);
-  }, [overrides, statusFilter]);
+    return matchingOverrides.filter((item) => item.state === statusFilter);
+  }, [matchingOverrides, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(visibleOverrides.length / rowsPerPage));
   const pageRows = visibleOverrides.slice(
@@ -665,6 +703,48 @@ export default function RequestOverride({ user }) {
                 </div>
               ) : null}
             </div>
+            <div className="access-logs-dates schedules-dates" title="Access date">
+              <label>
+                <span>From</span>
+                <DateInput
+                  value={dateFrom}
+                  max={dateTo || undefined}
+                  onChange={(event) => setDateFrom(event.target.value)}
+                />
+              </label>
+              <span className="access-logs-dates-divider" aria-hidden="true" />
+              <label>
+                <span>To</span>
+                <DateInput
+                  value={dateTo}
+                  min={dateFrom || undefined}
+                  onChange={(event) => setDateTo(event.target.value)}
+                />
+              </label>
+              {dateFrom || dateTo ? (
+                <button
+                  type="button"
+                  className="access-logs-clear"
+                  aria-label="Clear dates"
+                  title="Clear dates"
+                  onClick={() => {
+                    setDateFrom('');
+                    setDateTo('');
+                  }}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+            <label className="access-logs-search user-override-search" aria-label="Search override requests">
+              <Search size={14} aria-hidden="true" />
+              <input
+                type="search"
+                placeholder="Search requests..."
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+              />
+            </label>
           </div>
 
           <div
@@ -764,7 +844,9 @@ export default function RequestOverride({ user }) {
                     </tr>
                   </thead>
                 </table>
-                <p className="user-override-empty">No override requests found.</p>
+                <p className="user-override-empty">
+                  {overrides.length ? 'No override requests match your filters.' : 'No override requests found.'}
+                </p>
               </div>
             )}
           </div>

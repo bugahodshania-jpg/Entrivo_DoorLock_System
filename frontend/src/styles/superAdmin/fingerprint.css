@@ -274,6 +274,18 @@
   min-width: 180px;
 }
 
+/* Page buttons between the summary cards and the table. */
+.fingerprint-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.fingerprint-page-actions > a {
+  text-decoration: none;
+}
+
 .fingerprint-job-link-row {
   align-items: center;
   display: flex;

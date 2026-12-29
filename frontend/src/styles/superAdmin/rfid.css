@@ -901,10 +901,6 @@
   margin-left: auto;
 }
 
-.rfid-filter-tools .rfid-scan-button {
-  height: 30px;
-}
-
 .rfid-scan-dates {
   align-items: center;
   background: #ffffff;
@@ -1350,7 +1346,7 @@
   cursor: pointer;
   display: inline-flex;
   gap: 6px;
-  height: 26px;
+  height: 30px;
   padding: 0;
 }
 
@@ -1372,10 +1368,6 @@
   text-decoration: none;
 }
 
-.rfid-header-scan-button {
-  display: none;
-}
-
 @media (max-width: 900px) {
   .rfid-header-actions {
     align-items: stretch;
@@ -1390,15 +1382,6 @@
     justify-content: flex-end;
   }
 
-  .rfid-header-links .rfid-header-scan-button {
-    display: inline-flex;
-    height: 30px;
-  }
-
-  .rfid-filter-tools .rfid-scan-button {
-    display: none;
-  }
-
   .rfid-page:not(.pending-registrations-page) .rfid-filter-tools {
     display: flex;
     flex-wrap: wrap;
@@ -1407,13 +1390,6 @@
     max-width: 100%;
     min-width: 0;
     width: 100%;
-  }
-
-  .rfid-page:not(.pending-registrations-page) .rfid-filter-tools .rfid-scan-button {
-    flex: 0 1 auto;
-    margin-left: auto;
-    max-width: 100%;
-    order: 2;
   }
 
   .rfid-page:not(.pending-registrations-page) .rfid-filter-tools .rfid-search {

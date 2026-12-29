@@ -24,12 +24,14 @@ function expectRoomError(callable $call, int $status, string $message): void
 }
 
 $pdo = entrivo_pdo();
-$tables = ['users', 'staff_room_access', 'door_controller_controls', 'schedules', 'access_overrides', 'activity_logs',
+$tables = ['users', 'staff_work_hours', 'staff_room_access', 'door_controller_controls', 'schedules', 'access_overrides', 'activity_logs',
     'activity_transactions', 'rfid_cards', 'fingerprints', 'door_emergency_cards', 'admin_info', 'faculty_info', 'staff_info'];
 try {
     // Connection-local shadow tables: real accounts, schedules and door rows are never touched.
     $pdo->exec("CREATE TEMPORARY TABLE users (id INT PRIMARY KEY, username VARCHAR(60), role VARCHAR(20), is_active INT, password_hash VARCHAR(255),
         approval_status VARCHAR(20) DEFAULT 'approved', must_change_password INT DEFAULT 0, onboarding_step VARCHAR(20) DEFAULT 'done') ENGINE=InnoDB");
+    $pdo->exec('CREATE TEMPORARY TABLE staff_work_hours (user_id INT NOT NULL, day_of_week TINYINT NOT NULL, time_start TIME NOT NULL, time_end TIME NOT NULL,
+        updated_by INT NULL, updated_at DATETIME NOT NULL, PRIMARY KEY (user_id, day_of_week)) ENGINE=InnoDB');
     $pdo->exec('CREATE TEMPORARY TABLE staff_room_access (user_id INT NOT NULL PRIMARY KEY, granted_by INT NULL, granted_at DATETIME NOT NULL) ENGINE=InnoDB');
     $pdo->exec("CREATE TEMPORARY TABLE door_controller_controls (
         device_id INT NOT NULL PRIMARY KEY, schedule_mode VARCHAR(10) NOT NULL DEFAULT 'auto', command VARCHAR(10) NULL,
@@ -131,11 +133,11 @@ try {
     expectRoom(!$entry(4, 'staff', '12:00')['granted'], 'After removal the room keeper needs a schedule again.');
     $logs = $pdo->query("SELECT description, status FROM activity_transactions WHERE entity_type = 'door' ORDER BY transaction_id")->fetchAll(PDO::FETCH_ASSOC);
     $descriptions = array_column($logs, 'description');
-    expectRoom(in_array('Allowed Rosa Keeper to enter during the staff room hours.', $descriptions, true)
+    expectRoom(in_array('Turned on the work hours of Rosa Keeper (the staff room hours, 6:00 AM – 9:00 PM every day).', $descriptions, true)
         && in_array('Set the staff room hours to 7:30 AM – 7:00 PM.', $descriptions, true)
         && in_array('Turned off the staff room hours.', $descriptions, true)
         && in_array('Turned on the staff room hours (7:30 AM – 7:00 PM, every day).', $descriptions, true)
-        && in_array('Removed Rosa Keeper from the staff room hours.', $descriptions, true)
+        && in_array('Turned off the work hours of Rosa Keeper.', $descriptions, true)
         && in_array('Refused an attempt to change staff room access: incorrect security password.', $descriptions, true),
         'Changes and refused attempts are logged. Got ' . json_encode($descriptions));
 
@@ -156,6 +158,44 @@ try {
     expectRoom($first['start'] === $at('08:00')->getTimestamp() && $roomStart['start'] === $at('07:30')->getTimestamp()
         && $roomStart['end'] === $at('19:00')->getTimestamp() && $roomStart['kind'] === 1,
         'Schedules come first, then the room hours (07:30-19:00) as regular windows.');
+
+    // One switch for both: own work hours (Thursday 09:00-15:00) replace the room hours, and turning off stops them too.
+    $work = ['actor_id' => 1, 'password' => 'secret-pass', 'action' => 'staff_work_hours', 'user_id' => 5];
+    $isOn = static fn () => in_array(5, StaffRoomAccess::allowedUserIds($pdo), true);
+    $windows = function () use ($pdo, $at): int {
+        $copy = (new DoorAccessCacheService($pdo, static fn () => null))->build(1, $at('07:00'));
+        return unpack('Vuser/Crole/Cflags/vfirst/vcount', substr($copy['bytes'], 40 + 12, 12))['count'];
+    };
+    $service->setWorkHours([...$work, 'days' => [['day' => 4, 'start' => '09:00', 'end' => '15:00']]]);
+    expectRoom($isOn() && $entry(5, 'staff', '10:00')['schedule_kind'] === 'work_hours' && !$entry(5, 'staff', '16:00')['granted'],
+        'Saving work hours turns them on, and they replace the room hours.');
+    expectRoom($windows() === 2, 'Offline copy: this Thursday and the next. Got ' . $windows());
+    $offReply = $service->setStaffRoomAccess([...$allow, 'user_id' => 5, 'allowed' => false]);
+    expectRoom(!$entry(5, 'staff', '10:00')['granted'] && $entry(5, 'staff', '10:00')['reason'] === 'no_schedule' && $windows() === 0,
+        'Turned off: work hours no longer open the door, online or offline.');
+    expectRoom(isset($offReply['work_hours'][5]) && $policy->allowedUntil(5, 'staff', '2026-11-12', '10:00:00') === '10:00:00',
+        'Turned off: the hours are kept, and exits are measured from the schedule.');
+    $service->setStaffRoomAccess([...$allow, 'user_id' => 5]);
+    expectRoom($entry(5, 'staff', '10:00')['granted'] && !$entry(5, 'staff', '16:00')['granted'], 'Turned on again: the same saved hours.');
+    $service->setWorkHours([...$work, 'days' => []]);
+    expectRoom(!$isOn() && !$entry(5, 'staff', '10:00')['granted'], 'Clearing the hours turns them off instead of giving the longer room hours.');
+
+    // Staff portal: the hours it lists are the ones the door uses, including the shared room hours.
+    $portal = static function () use ($pdo): array {
+        $hours = StaffWorkHours::forPortal($pdo, 5);
+        return [$hours['usesRoomHours'], $hours['workHoursOff'], array_column($hours['workHours'], 'start')];
+    };
+    $none = array_fill(0, 7, null);
+    expectRoom($portal() === [false, false, $none], 'Portal, off without hours: none. Got ' . json_encode($portal()));
+    $service->setStaffRoomAccess([...$allow, 'user_id' => 5]);
+    expectRoom($portal() === [true, false, array_fill(0, 7, '07:30')], 'Portal, room hours: every day from 07:30. Got ' . json_encode($portal()));
+    $service->setRoomHours([...$hours, 'enabled' => false]);
+    expectRoom($portal() === [false, false, $none], 'Portal, room hours off in Settings: none. Got ' . json_encode($portal()));
+    $service->setRoomHours([...$hours, 'enabled' => true]);
+    $service->setWorkHours([...$work, 'days' => [['day' => 4, 'start' => '09:00', 'end' => '15:00']]]);
+    expectRoom($portal() === [false, false, [null, null, null, '09:00', null, null, null]], 'Portal, own hours: only their own days. Got ' . json_encode($portal()));
+    $service->setStaffRoomAccess([...$allow, 'user_id' => 5, 'allowed' => false]);
+    expectRoom($portal() === [false, true, $none], 'Portal, own hours turned off: none, and it says so. Got ' . json_encode($portal()));
 
     echo "PASS: staff room hours apply only to staff a Super Admin allowed, only inside the hours (a schedule still comes first), "
         . "are changed only by a Super Admin with their password, are logged, and reach the door's offline copy.\n";

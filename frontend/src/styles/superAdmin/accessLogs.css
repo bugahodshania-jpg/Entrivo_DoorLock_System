@@ -15,11 +15,11 @@
 }
 
 .access-logs-page .dashboard-recent-card {
-  padding: 20px 22px 12px;
+  padding: 16px 16px 12px;
 }
 
 .access-logs-page .dashboard-panel-header {
-  align-items: center;
+  align-items: flex-start;
   margin-bottom: 18px;
 }
 

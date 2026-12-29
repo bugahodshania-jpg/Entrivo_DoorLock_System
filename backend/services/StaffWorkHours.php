@@ -1,12 +1,15 @@
 <?php
 
 require_once __DIR__ . '/../config/connection.php';
+require_once __DIR__ . '/StaffRoomAccess.php';
 
 /**
  * Staff work hours: each staff member's own weekly hours (one window per
  * weekday, e.g. Mon-Fri 08:00-17:00), set by a Super Admin. During them the
  * door lets that staff member in without a schedule, online and offline (the
- * door's saved copy lists them as regular windows). Once set, they replace
+ * door's saved copy lists them as regular windows). They count only while the
+ * person is turned on (StaffRoomAccess): turned off, the saved hours are kept
+ * but a schedule or an approved override is needed. Once set, they replace
  * the shared staff room hours for that person: outside them (and on days off)
  * they need a schedule or an approved override.
  *
@@ -69,6 +72,18 @@ final class StaffWorkHours
         return $hours;
     }
 
+    /** The hours the door uses now: none while the staff member is turned off. */
+    public static function activeForUser(PDO $pdo, int $userId): array
+    {
+        return StaffRoomAccess::isAllowed($pdo, $userId) ? self::forUser($pdo, $userId) : [];
+    }
+
+    /** forUsers(), without the staff members who are turned off. */
+    public static function activeForUsers(PDO $pdo, ?array $userIds = null): array
+    {
+        return array_intersect_key(self::forUsers($pdo, $userIds), array_flip(StaffRoomAccess::allowedUserIds($pdo)));
+    }
+
     /**
      * Replace a staff member's work hours.
      * @param array<int, array{start: string, end: string}> $days day => window (HH:MM or HH:MM:SS); [] clears them
@@ -109,13 +124,43 @@ final class StaffWorkHours
     {
         if (strtolower(trim((string) $role)) !== 'staff') return null;
         $now = $now->setTimezone(new DateTimeZone('Asia/Manila'));
-        $today = self::forUser($pdo, $userId)[(int) $now->format('N')] ?? null;
+        $today = self::activeForUser($pdo, $userId)[(int) $now->format('N')] ?? null;
         if ($today === null) return null;
         $time = $now->format('H:i:s');
         if ($time >= $today['start'] && $time < $today['end']) {
             return ['granted' => true, 'reason' => 'access_granted', 'time_end' => $today['end']];
         }
         return ['granted' => false, 'reason' => $time < $today['start'] ? 'schedule_not_started' : 'expired_schedule', 'time_end' => null];
+    }
+
+    /**
+     * The hours a staff member sees in their portal, the same ones the door
+     * uses: their own, or the staff room hours every day when they are turned
+     * on without hours of their own.
+     */
+    public static function forPortal(PDO $pdo, int $userId): array
+    {
+        $saved = self::forUser($pdo, $userId);
+        $allowed = StaffRoomAccess::isAllowed($pdo, $userId);
+        $room = StaffRoomAccess::hours($pdo);
+        $usesRoomHours = $allowed && $saved === [] && $room['enabled'];
+        $days = $usesRoomHours
+            ? array_fill_keys(array_keys(self::DAY_NAMES), ['start' => $room['start'], 'end' => $room['end']])
+            : ($allowed ? $saved : []);
+        $work = self::describe($days);
+        return [
+            'workHours' => $work['days'],
+            'workHoursSummary' => $work['summary'],
+            'usesRoomHours' => $usesRoomHours,
+            // Hours are saved, but a Super Admin turned them off.
+            'workHoursOff' => $saved !== [] && !$allowed,
+            'today' => (int) (new DateTimeImmutable('now', new DateTimeZone('Asia/Manila')))->format('N'),
+            'roomHours' => [
+                'allowed' => $allowed,
+                'enabled' => $room['enabled'],
+                'label' => self::label($room['start']) . ' – ' . self::label($room['end']),
+            ],
+        ];
     }
 
     /**

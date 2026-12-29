@@ -163,8 +163,8 @@
   font-size: 13px;
   font-weight: 500;
   gap: 6px;
-  min-height: 34px;
-  padding: 6px 12px;
+  min-height: 30px;
+  padding: 5px 12px;
 }
 
 .schedules-calendar-export:not(.schedules-calendar-minimize) {
@@ -931,6 +931,13 @@
   width: 100%;
 }
 
+.schedules-dates-row {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
 .schedules-table-tabs {
   align-items: center;
   display: flex;
@@ -1330,6 +1337,42 @@
   gap: 8px;
 }
 
+/* Above the table: the schedule view at the left, buttons at the right. Beside a tall calendar the first row stays
+   as short as the buttons, so the table keeps close to them. */
+.schedules-page .schedules-page-actions {
+  justify-content: flex-end;
+}
+
+/* The search bar moves under the title when there is no room beside it. */
+.schedules-card .dashboard-panel-header {
+  flex-wrap: wrap;
+}
+
+.schedules-page-actions > .schedules-table-tabs {
+  margin-right: auto;
+}
+
+/* Same colours as the Export button beside it. */
+.schedules-page-actions .schedules-table-tab-trigger:not(.is-open) {
+  background: #ffffff;
+  border-color: #cfe0d7;
+  color: #0c4b2d;
+}
+
+.schedules-page-actions .schedules-table-tab-trigger:not(.is-open):hover {
+  background: #eef6f1;
+}
+
+.schedules-layout:has(> .schedules-page-actions) {
+  grid-template-rows: auto 1fr;
+  row-gap: 14px;
+}
+
+.schedules-layout > .schedules-page-actions ~ :is(.schedules-sidebar, .schedules-calendar-card) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
 .schedules-csv-button {
   align-items: center;
   background: transparent;
@@ -1354,6 +1397,13 @@
   cursor: pointer;
   display: inline-flex;
   gap: 8px;
+}
+
+/* The same height as Export and Import beside it. */
+.schedules-header-actions .schedules-add-button {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 12px;
 }
 
 .schedules-modal-overlay {
@@ -2173,6 +2223,15 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .schedules-layout:has(> .schedules-page-actions) {
+    grid-template-rows: none;
+  }
+
+  .schedules-layout > .schedules-page-actions ~ :is(.schedules-sidebar, .schedules-calendar-card) {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
   .schedules-sidebar,
   .schedules-calendar-card {
     max-width: none;
@@ -2287,6 +2346,40 @@
     min-width: 0;
     width: 100%;
   }
+
+  .schedules-dates-row .schedules-dates {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+  }
+
+  .schedules-dates-row .schedules-dates label {
+    flex: 1 1 0;
+  }
+
+  .schedules-dates-row .schedules-dates input {
+    max-width: none;
+    width: 100%;
+  }
+
+  .schedules-dates-row .access-logs-reset {
+    flex: 0 0 30px;
+  }
+
+  .schedules-dates,
+  .schedules-dates .date-input {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .schedules-dates label {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .schedules-dates input {
+    min-width: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2361,4 +2454,38 @@
 .schedules-import-review .schedules-import-another { margin-right: auto; }
 @media (max-width: 640px) {
   .schedules-import-review .schedules-import-another { margin-right: 0; }
+}
+
+/* Small phones: both dates, the clear button and refresh share one line. */
+@media (max-width: 480px) {
+  .schedules-dates-row {
+    gap: 6px;
+  }
+
+  .schedules-dates-row .schedules-dates {
+    gap: 4px;
+    padding: 0 2px 0 6px;
+  }
+
+  .schedules-dates-row .schedules-dates label {
+    gap: 4px;
+  }
+
+  .schedules-dates-row .schedules-dates label > span:first-child {
+    font-size: 11px;
+  }
+
+  .schedules-dates-row .schedules-dates .date-input > input {
+    font-size: 11px;
+    padding-right: 24px !important;
+  }
+
+  .schedules-dates-row .schedules-dates .date-input-picker {
+    width: 24px;
+  }
+
+  .schedules-dates-row .schedules-dates .access-logs-clear {
+    flex: 0 0 20px;
+    width: 20px;
+  }
 }

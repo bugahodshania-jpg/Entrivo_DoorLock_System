@@ -23,6 +23,7 @@ if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'POST'], true)) {
 }
 
 require_once dirname(__DIR__) . '/config/connection.php';
+require_once dirname(__DIR__) . '/services/AccessHistory.php';
 require_once dirname(__DIR__) . '/services/ActivityLogService.php';
 require_once dirname(__DIR__) . '/services/AccessLogSchema.php';
 require_once dirname(__DIR__) . '/services/NotificationService.php';
@@ -115,20 +116,7 @@ function portalStaffHours(PDO $pdo, array $user): ?array
 {
     if (($user['role'] ?? '') !== 'staff') return null;
     require_once dirname(__DIR__) . '/services/StaffWorkHours.php';
-    require_once dirname(__DIR__) . '/services/StaffRoomAccess.php';
-    $work = StaffWorkHours::describe(StaffWorkHours::forUser($pdo, (int) $user['id']));
-    $today = (int) (new DateTimeImmutable('now', new DateTimeZone('Asia/Manila')))->format('N');
-    $room = StaffRoomAccess::hours($pdo);
-    return [
-        'workHours' => $work['days'],
-        'workHoursSummary' => $work['summary'],
-        'today' => $today,
-        'roomHours' => [
-            'allowed' => StaffRoomAccess::isAllowed($pdo, (int) $user['id']),
-            'enabled' => $room['enabled'],
-            'label' => StaffRoomAccess::label($room['start']) . ' – ' . StaffRoomAccess::label($room['end']),
-        ],
-    ];
+    return StaffWorkHours::forPortal($pdo, (int) $user['id']);
 }
 
 function portalStudentMayUse(string $method, string $action): bool
@@ -357,80 +345,6 @@ function portalDashboard(PDO $pdo, int $userId): array
     $activeToday->execute(['user_id' => $userId]);
     $activeScheduleCount = (int) ($activeToday->fetchColumn() ?: 0);
 
-    $trendStatement = $pdo->prepare(
-        "SELECT
-            DATE(access_timestamp) AS access_date,
-            access_status,
-            COUNT(*) AS total
-         FROM access_log
-         WHERE user_id = :user_id
-           AND access_timestamp >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
-         GROUP BY DATE(access_timestamp), access_status
-         ORDER BY access_date ASC"
-    );
-    $trendStatement->execute(['user_id' => $userId]);
-    $trendRows = $trendStatement->fetchAll(PDO::FETCH_ASSOC);
-    $trendByDate = [];
-
-    foreach ($trendRows as $row) {
-        $date = $row['access_date'];
-        if (!isset($trendByDate[$date])) {
-            $trendByDate[$date] = ['granted' => 0, 'denied' => 0];
-        }
-        $trendByDate[$date][$row['access_status']] = (int) $row['total'];
-    }
-
-    $accessTrend = [];
-    $today = new DateTimeImmutable('today');
-    for ($dayOffset = 6; $dayOffset >= 0; $dayOffset--) {
-        $date = $today->sub(new DateInterval('P' . $dayOffset . 'D'));
-        $dateKey = $date->format('Y-m-d');
-        $accessTrend[] = [
-            'date' => $dateKey,
-            'label' => $date->format('M j'),
-            'granted' => $trendByDate[$dateKey]['granted'] ?? 0,
-            'denied' => $trendByDate[$dateKey]['denied'] ?? 0,
-        ];
-    }
-
-    $hourlyStatement = $pdo->prepare(
-        "SELECT
-            HOUR(access_timestamp) AS access_hour,
-            access_status,
-            COUNT(*) AS total
-         FROM access_log
-         WHERE user_id = :user_id
-           AND DATE(access_timestamp) = CURDATE()
-         GROUP BY HOUR(access_timestamp), access_status"
-    );
-    $hourlyStatement->execute(['user_id' => $userId]);
-    $hourlyRows = $hourlyStatement->fetchAll(PDO::FETCH_ASSOC);
-    $hourlyByTime = [];
-
-    foreach ($hourlyRows as $row) {
-        $hour = (int) $row['access_hour'];
-        if (!isset($hourlyByTime[$hour])) {
-            $hourlyByTime[$hour] = ['granted' => 0, 'denied' => 0];
-        }
-        $hourlyByTime[$hour][$row['access_status']] = (int) $row['total'];
-    }
-
-    $todayAccessTrend = [];
-    for ($hour = 0; $hour < 24; $hour += 3) {
-        $bucketGranted = 0;
-        $bucketDenied = 0;
-        for ($bucketHour = $hour; $bucketHour < min($hour + 3, 24); $bucketHour++) {
-            $bucketGranted += $hourlyByTime[$bucketHour]['granted'] ?? 0;
-            $bucketDenied += $hourlyByTime[$bucketHour]['denied'] ?? 0;
-        }
-        $todayAccessTrend[] = [
-            'date' => 'today-' . $hour,
-            'label' => DateTimeImmutable::createFromFormat('!H', (string) $hour)->format('g A'),
-            'granted' => $bucketGranted,
-            'denied' => $bucketDenied,
-        ];
-    }
-
     $currentTime = new DateTimeImmutable('now');
     $scheduleStatement = $pdo->prepare(
         "SELECT
@@ -544,8 +458,7 @@ function portalDashboard(PDO $pdo, int $userId): array
             'activeSchedulesToday' => $activeScheduleCount,
             'totalToday' => (int) ($counts['total_today'] ?? 0),
         ],
-        'accessTrend' => $accessTrend,
-        'todayAccessTrend' => $todayAccessTrend,
+        'accessHistory' => AccessHistory::byHour($pdo, $userId),
         'todaySchedules' => $todaySchedules,
         'pendingOverrides' => $pendingOverrides,
         'recentAccessLogs' => $recentAccessLogs,
@@ -554,9 +467,6 @@ function portalDashboard(PDO $pdo, int $userId): array
 
 function portalStudentDashboard(PDO $pdo, int $userId): array
 {
-    // Same 7-day / today charts the faculty dashboard uses.
-    $base = portalDashboard($pdo, $userId);
-
     $hasAccessType = (bool) $pdo->query("SHOW COLUMNS FROM access_log LIKE 'access_type'")->fetch();
     $attendanceFilter = $hasAccessType ? "AND (access_type IS NULL OR access_type IN ('IN','OUT'))" : '';
     $accessTypeColumn = $hasAccessType ? 'access_type' : "'IN'";
@@ -650,8 +560,7 @@ function portalStudentDashboard(PDO $pdo, int $userId): array
             'lastLogin' => $loginSummary['last_login'] ?? null,
             'failedLogins30d' => (int) ($loginSummary['failed_30d'] ?? 0),
         ],
-        'accessTrend' => $base['accessTrend'],
-        'todayAccessTrend' => $base['todayAccessTrend'],
+        'accessHistory' => AccessHistory::byHour($pdo, $userId),
         'recentAccessLogs' => $recentAccessLogs,
         'recentLogins' => $recentLogins,
         'rfidCard' => portalFetchRfidCard($pdo, $userId),

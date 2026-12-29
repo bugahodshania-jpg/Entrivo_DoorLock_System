@@ -30,9 +30,9 @@ final class ScheduleAccessPolicy
      * Door ENTRY rule by role (the credential and active account are checked
      * by the caller first):
      *  - faculty / staff: a current approved REGULAR or OVERRIDE schedule.
-     *    Staff may also enter during their own weekly work hours
-     *    (StaffWorkHours); staff without work hours that a Super Admin
-     *    allowed (StaffRoomAccess) during the room's daily hours.
+     *    Staff a Super Admin turned on (StaffRoomAccess) may also enter
+     *    during their own weekly work hours (StaffWorkHours) or, when none
+     *    are set, during the room's daily hours.
      *  - student: a current approved OVERRIDE schedule only; a regular
      *    schedule or a registered credential alone never opens the room.
      *  - admin / super_admin: permanent override, no schedule needed. A
@@ -72,7 +72,7 @@ final class ScheduleAccessPolicy
         // Staff: their own weekly work hours set by a Super Admin, no schedule needed.
         // Once set, they replace the shared room hours for that person, so a
         // day off or a time outside them needs a schedule or an override.
-        $hasWorkHours = $role === 'staff' && StaffWorkHours::forUser($this->pdo, $userId) !== [];
+        $hasWorkHours = $role === 'staff' && StaffWorkHours::activeForUser($this->pdo, $userId) !== [];
         $work = $hasWorkHours ? StaffWorkHours::evaluate($this->pdo, $userId, $role, $now) : null;
         if ($work !== null && $work['granted']) {
             return [
@@ -228,7 +228,8 @@ final class ScheduleAccessPolicy
      * Exit (OUT) details. Exit is never refused for a schedule reason: whoever
      * is inside must always be able to leave. The exit is linked to the
      * session the user entered on; when that schedule has already ended the
-     * exit is EXTENDED and the extra minutes are reported.
+     * exit is EXTENDED and the extra minutes are reported. Staff still in
+     * their work hours or room hours are not extended (allowedUntil()).
      *
      * @return array{message: string, schedule_id: ?int, override_id: ?int,
      *     schedule_kind: ?string, extended: bool, extended_minutes: int, scheduled_end: ?string}
@@ -271,8 +272,9 @@ final class ScheduleAccessPolicy
         $context['override_id'] = $overrideId;
         $context['schedule_kind'] = $isOverride ? 'override' : 'regular';
 
-        $end = (string) $schedule['time_end'];
-        if (preg_match('/^\d{2}:\d{2}:\d{2}$/', $end)) {
+        $scheduleEnd = (string) $schedule['time_end'];
+        if (preg_match('/^\d{2}:\d{2}:\d{2}$/', $scheduleEnd)) {
+            $end = $this->allowedUntil($userId, $this->roleOf($userId), $now->format('Y-m-d'), $scheduleEnd);
             $endAt = new DateTimeImmutable($now->format('Y-m-d') . ' ' . $end, new DateTimeZone('Asia/Manila'));
             $context['scheduled_end'] = $endAt->format('g:i A');
             if ($now > $endAt) {
@@ -280,12 +282,48 @@ final class ScheduleAccessPolicy
                 $context['extended'] = true;
                 $context['extended_minutes'] = $minutes;
                 $context['message'] = 'Exit recorded as EXTENDED access: ' . $minutes . ' min after the '
-                    . $context['scheduled_end'] . ' schedule end.';
+                    . $context['scheduled_end'] . ($end === $scheduleEnd ? ' schedule end.' : ' end of staff hours.');
+                return $context;
+            }
+            if ($now->format('H:i:s') > $scheduleEnd) {
+                $context['message'] = 'Exit recorded within the staff hours (until ' . $context['scheduled_end'] . ').';
                 return $context;
             }
         }
         $context['message'] = 'Exit recorded within the ' . strtoupper($context['schedule_kind']) . ' schedule.';
         return $context;
+    }
+
+    /**
+     * How long someone may stay on $date when their schedule ends at $timeEnd
+     * (HH:MM:SS): that end, or the end of the staff work hours (or, without
+     * any, the staff room hours) when those are still running at that moment.
+     */
+    public function allowedUntil(int $userId, ?string $role, string $date, string $timeEnd): string
+    {
+        if (strtolower(trim((string) $role)) !== 'staff') {
+            return $timeEnd;
+        }
+        $work = StaffWorkHours::activeForUser($this->pdo, $userId);
+        if ($work !== []) {
+            $window = $work[(int) (new DateTimeImmutable($date))->format('N')] ?? null;
+        } else {
+            $hours = StaffRoomAccess::hours($this->pdo);
+            $window = $hours['enabled'] && StaffRoomAccess::isAllowed($this->pdo, $userId) ? $hours : null;
+        }
+        return $window !== null && $window['start'] <= $timeEnd && $window['end'] > $timeEnd ? $window['end'] : $timeEnd;
+    }
+
+    private function roleOf(int $userId): ?string
+    {
+        try {
+            $query = $this->pdo->prepare('SELECT role FROM users WHERE id = ?');
+            $query->execute([$userId]);
+            $role = $query->fetchColumn();
+            return is_string($role) ? $role : null;
+        } catch (PDOException) {
+            return null; // legacy schema without roles
+        }
     }
 
     /** Response and log fields of an exit decision. */

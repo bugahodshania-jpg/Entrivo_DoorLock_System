@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
   CalendarRange,
-  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -11,8 +10,10 @@ import {
   Eye,
   Maximize2,
   Minimize2,
+  Search,
   ShieldAlert,
   X,
+  Info,
 } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import ExportFormatModal from '../../components/ExportFormatModal';
@@ -20,11 +21,14 @@ import RowActionMenu from '../../components/RowActionMenu';
 import WeeklyScheduleGrid from '../../components/WeeklyScheduleGrid';
 import { useActionConfirm } from '../../components/ActionConfirm';
 import ErrorNoticeModal from '../../components/ErrorNoticeModal';
-import PortalToast from '../../components/PortalToast';
 import { formatDateInManila, getManilaDateStamp } from '../../utils/dateTime';
 import { buildTablePdf, downloadFile } from '../../utils/exportFiles';
+import { isScheduleOverridden } from '../../utils/overrideSchedule';
+import { searchRows } from '../../utils/tableSearch';
 import ScheduleKindBadges from '../../components/ScheduleKindBadges';
-import StaffWorkHoursCard, { workHoursOn } from '../../components/StaffWorkHoursCard';
+import { openPage } from '../../hooks/usePageNavigation';
+import ScheduleFilter from '../../components/ScheduleFilter';
+import StaffWorkHoursCard, { StaffWorkHoursTable, hasWorkHours, workHoursOn } from '../../components/StaffWorkHoursCard';
 import ScheduleDayTable, { ScheduleDayRow } from '../../components/ScheduleDayTable';
 import {
   buildCalendarPdf,
@@ -75,6 +79,12 @@ const statusFilterOptions = [
   { value: 'completed', label: 'Completed' },
   { value: 'cancelled', label: 'Cancelled' },
   { value: 'expired', label: 'Expired' },
+];
+
+const kindFilterOptions = [
+  { value: 'all', label: 'All types' },
+  { value: 'regular', label: 'Regular' },
+  { value: 'override', label: 'Override' },
 ];
 
 const viewFilterOptions = [
@@ -192,19 +202,24 @@ function UserCalendarEvent({ schedule }) {
 export default function MySchedule({ user }) {
   const confirmAction = useActionConfirm();
   const todayStr = getManilaDateStamp();
-  const viewFilterMenuRef = useRef(null);
-  const statusFilterMenuRef = useRef(null);
   const [schedules, setSchedules] = useState([]);
   const [calendarSchedules, setCalendarSchedules] = useState([]);
   // Staff only: their weekly work hours and room hours access (null for faculty).
   const [staffHours, setStaffHours] = useState(null);
   const isStaff = user?.role === 'staff';
+  const scheduleTitle = isStaff ? 'Assigned Schedules' : 'My Schedule';
   const [isLoading, setIsLoading] = useState(true);
+  // Staff with work hours enter by them, so their page lists those hours. Without them they need a schedule or an
+  // override, so it lists the assigned schedules instead.
+  const showsWorkHours = isStaff && hasWorkHours(staffHours);
+  // Not known yet: neither table, so the page does not switch while it loads.
+  const isStaffLoading = isStaff && isLoading && !staffHours;
+  const showsSchedules = !showsWorkHours && !isStaffLoading;
   const [errorMessage, setErrorMessage] = useState('');
   const [viewFilter, setViewFilter] = useState('today');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [isViewFilterMenuOpen, setIsViewFilterMenuOpen] = useState(false);
-  const [isStatusFilterMenuOpen, setIsStatusFilterMenuOpen] = useState(false);
+  const [kindFilter, setKindFilter] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [calOffset, setCalOffset] = useState(0);
@@ -215,7 +230,6 @@ export default function MySchedule({ user }) {
   const [isOverrideModalOpen, setIsOverrideModalOpen] = useState(false);
   const [overrideForm, setOverrideForm] = useState(emptyOverrideForm);
   const [overrideError, setOverrideError] = useState('');
-  const [overrideNotice, setOverrideNotice] = useState(null);
   const [isOverrideSubmitting, setIsOverrideSubmitting] = useState(false);
   const [viewSchedule, setViewSchedule] = useState(null);
   const [calendarView, setCalendarView] = useState('month');
@@ -273,7 +287,7 @@ export default function MySchedule({ user }) {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [viewFilter, statusFilter, dateFrom, dateTo]);
+  }, [viewFilter, kindFilter, statusFilter, dateFrom, dateTo, searchQuery]);
 
   useEffect(() => {
     if (!viewSchedule) {
@@ -290,120 +304,57 @@ export default function MySchedule({ user }) {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [viewSchedule]);
 
-  useEffect(() => {
-    if (!isViewFilterMenuOpen && !isStatusFilterMenuOpen) {
-      return undefined;
-    }
+  // Searches the values shown in the table.
+  const searchedSchedules = useMemo(
+    () => searchRows(schedules, searchQuery, (schedule) => {
+      const dateParts = getScheduleDateParts(schedule);
+      const timeParts = getScheduleTimeParts(schedule);
 
-    function handlePointerDown(event) {
-      if (isViewFilterMenuOpen && !viewFilterMenuRef.current?.contains(event.target)) {
-        setIsViewFilterMenuOpen(false);
-      }
-
-      if (
-        isStatusFilterMenuOpen &&
-        !statusFilterMenuRef.current?.contains(event.target)
-      ) {
-        setIsStatusFilterMenuOpen(false);
-      }
-    }
-
-    function handleKeyDown(event) {
-      if (event.key === 'Escape') {
-        setIsViewFilterMenuOpen(false);
-        setIsStatusFilterMenuOpen(false);
-      }
-    }
-
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isViewFilterMenuOpen, isStatusFilterMenuOpen]);
-
-  const filteredSchedules = useMemo(() => {
-    return schedules.filter((schedule) => {
+      return [
+        schedule.id,
+        selfName,
+        user?.employee_id,
+        dateParts.date || schedule.dateLabel || formatScheduleDate(schedule.dateValue),
+        dateParts.weekday,
+        timeParts.start,
+        timeParts.end,
+        schedule.time,
+        formatScheduleKindLabel(getScheduleKind(schedule)),
+        isScheduleOverridden(schedule) ? 'Overridden' : '',
+        formatScheduleStatusLabel(schedule.status),
+        schedule.createdDateLabel,
+        schedule.createdTimeLabel,
+      ];
+    }),
+    [schedules, searchQuery, selfName, user?.employee_id],
+  );
+  // The table rows, and for each filter how many rows every choice in it would show.
+  const { filteredSchedules, viewFilterCounts, kindFilterCounts, statusFilterCounts } = useMemo(() => {
+    const inDates = searchedSchedules.filter((schedule) => {
       const dateValue = schedule.dateValue || '';
-
-      if (viewFilter === 'today' && dateValue !== todayStr) {
-        return false;
-      }
-
-      if (statusFilter !== 'all' && String(schedule.status).toLowerCase() !== statusFilter) {
-        return false;
-      }
-
-      if (dateFrom && dateValue && dateValue < dateFrom) {
-        return false;
-      }
-
-      if (dateTo && dateValue && dateValue > dateTo) {
-        return false;
-      }
-
-      return true;
-    }).sort(compareSchedulesChronologically);
-  }, [dateFrom, dateTo, schedules, statusFilter, todayStr, viewFilter]);
-
-  const viewFilterCounts = useMemo(() => {
-    const statusScoped =
-      statusFilter === 'all'
-        ? schedules
-        : schedules.filter(
-            (schedule) => String(schedule.status || '').toLowerCase() === statusFilter,
-          );
-
-    const dateScoped = statusScoped.filter((schedule) => {
-      const dateValue = schedule.dateValue || '';
-      if (dateFrom && dateValue && dateValue < dateFrom) {
-        return false;
-      }
-      if (dateTo && dateValue && dateValue > dateTo) {
-        return false;
-      }
-      return true;
+      return !dateValue || ((!dateFrom || dateValue >= dateFrom) && (!dateTo || dateValue <= dateTo));
     });
+    const pick = (view, kind, status) => inDates.filter((schedule) => (
+      (view === 'all' || schedule.dateValue === todayStr) &&
+      (kind === 'all' || getScheduleKind(schedule) === kind) &&
+      (status === 'all' || String(schedule.status || '').toLowerCase() === status)
+    ));
+    const count = (options, pickFor) => Object.fromEntries(
+      options.map(({ value }) => [value, pickFor(value).length]),
+    );
 
     return {
-      today: dateScoped.filter((schedule) => schedule.dateValue === todayStr).length,
-      all: dateScoped.length,
+      filteredSchedules: pick(viewFilter, kindFilter, statusFilter).sort(compareSchedulesChronologically),
+      viewFilterCounts: count(viewFilterOptions, (view) => pick(view, kindFilter, statusFilter)),
+      kindFilterCounts: count(kindFilterOptions, (kind) => pick(viewFilter, kind, statusFilter)),
+      statusFilterCounts: count(statusFilterOptions, (status) => pick(viewFilter, kindFilter, status)),
     };
-  }, [dateFrom, dateTo, schedules, statusFilter, todayStr]);
-
-  const statusFilterCounts = useMemo(() => {
-    const viewScoped =
-      viewFilter === 'today'
-        ? schedules.filter((schedule) => schedule.dateValue === todayStr)
-        : schedules;
-
-    const dateScoped = viewScoped.filter((schedule) => {
-      const dateValue = schedule.dateValue || '';
-      if (dateFrom && dateValue && dateValue < dateFrom) {
-        return false;
-      }
-      if (dateTo && dateValue && dateValue > dateTo) {
-        return false;
-      }
-      return true;
-    });
-
-    const counts = { all: dateScoped.length };
-    statusFilterOptions.forEach((option) => {
-      if (option.value === 'all') {
-        return;
-      }
-      counts[option.value] = dateScoped.filter(
-        (schedule) => String(schedule.status || '').toLowerCase() === option.value,
-      ).length;
-    });
-    return counts;
-  }, [dateFrom, dateTo, schedules, todayStr, viewFilter]);
+  }, [dateFrom, dateTo, kindFilter, searchedSchedules, statusFilter, todayStr, viewFilter]);
 
   const activeViewFilterConfig =
     viewFilterOptions.find((option) => option.value === viewFilter) || viewFilterOptions[0];
+  const activeKindFilterConfig =
+    kindFilterOptions.find((option) => option.value === kindFilter) || kindFilterOptions[0];
   const activeStatusFilterConfig =
     statusFilterOptions.find((option) => option.value === statusFilter) || statusFilterOptions[0];
 
@@ -548,23 +499,16 @@ export default function MySchedule({ user }) {
 
   const tableFilterSummary = [
     activeViewFilterConfig.label,
+    activeKindFilterConfig.label,
     activeStatusFilterConfig.label,
     dateFrom || dateTo ? `${dateFrom || 'Any'} to ${dateTo || 'Any'}` : '',
+    searchQuery.trim() ? `Search: ${searchQuery.trim()}` : '',
   ]
     .filter(Boolean)
     .join(' · ');
 
   const totalPages = Math.max(1, Math.ceil(filteredSchedules.length / rowsPerPage));
   const pageRows = filteredSchedules.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage);
-
-  useEffect(() => {
-    if (!overrideNotice) {
-      return undefined;
-    }
-
-    const timeoutId = window.setTimeout(() => setOverrideNotice(null), 8000);
-    return () => window.clearTimeout(timeoutId);
-  }, [overrideNotice]);
 
   function openOverrideModal(preferredDate = '') {
     const scheduleDate =
@@ -636,7 +580,7 @@ export default function MySchedule({ user }) {
 
     const confirmed = await confirmAction({
       title: 'Submit override request',
-      message: 'Are you sure you want to submit this override request for review?',
+      message: 'Submit this override request for review? You will be taken to My Override Requests, where you can follow it.',
     });
 
     if (!confirmed) {
@@ -647,7 +591,7 @@ export default function MySchedule({ user }) {
     setOverrideError('');
 
     try {
-      const response = await axiosClient.post('/api/user_portal.php', {
+      await axiosClient.post('/api/user_portal.php', {
         action: 'request_override',
         user_id: user.id,
         scheduleDate,
@@ -656,13 +600,10 @@ export default function MySchedule({ user }) {
         reason,
       });
 
-      setOverrideNotice({
-        type: 'success',
-        title: 'Override Notice',
-        message: response.data.message || 'Override request submitted and is pending review.',
-      });
       setIsOverrideModalOpen(false);
       setOverrideForm(emptyOverrideForm);
+      // The request is followed there until it is approved, so show it right away.
+      openPage('/user/request-override?sent=1');
     } catch (error) {
       setOverrideError(
         error.response?.data?.message || 'Unable to submit the override request right now.',
@@ -714,6 +655,10 @@ export default function MySchedule({ user }) {
   function getTableExportFileName(extension) {
     const parts = ['my-schedules', viewFilter];
 
+    if (kindFilter !== 'all') {
+      parts.push(kindFilter);
+    }
+
     if (statusFilter !== 'all') {
       parts.push(statusFilter);
     }
@@ -748,7 +693,7 @@ export default function MySchedule({ user }) {
       Number.isFinite(Number(schedule.gracePeriodMinutes)) ? `${schedule.gracePeriodMinutes} min` : '—',
     ]);
     const pdf = buildTablePdf({
-      title: `My Schedules: ${selfName}`,
+      title: `${isStaff ? scheduleTitle : 'My Schedules'}: ${selfName}`,
       note: `Filters: ${tableFilterSummary} | ${rows.length} schedule${rows.length === 1 ? '' : 's'}`,
       columns: TABLE_PDF_COLUMNS,
       rows,
@@ -868,309 +813,234 @@ export default function MySchedule({ user }) {
 
   return (
     <main className="admin-dashboard schedules-page user-portal-page my-schedule-page" aria-label="My schedule">
-      <div className={`schedules-layout${isCalendarExpanded ? ' is-calendar-expanded' : ''}`}>
-        <section className="dashboard-recent-card schedules-card">
-          <div className="dashboard-panel-header">
-            <div>
-              <span>My Schedule</span>
-              <p>
-                {isStaff
-                  ? 'Your work hours and assigned schedules. Request an override for access outside them.'
-                  : 'Your assigned schedules. Request an override for temporary access.'}
-              </p>
-            </div>
-            <div className="schedules-header-actions">
-              <button type="button" className="dashboard-export-button" onClick={() => setExportTarget('table')}>
-                <Download size={15} aria-hidden="true" />
-                Export
-              </button>
-              <button
-                type="button"
-                className="dashboard-schedule-button schedules-add-button"
-                onClick={() => openOverrideModal(focusedCalendarDate || todayStr)}
-              >
-                <ShieldAlert size={16} aria-hidden="true" />
-                Request Override
-              </button>
-            </div>
-          </div>
-
-          {isStaff ? <StaffWorkHoursCard staffHours={staffHours} /> : null}
-
-          {overrideNotice ? (
-            <PortalToast
-              title={overrideNotice.title || 'Notice'}
-              message={overrideNotice.message}
-              type={overrideNotice.type || 'success'}
-              onClose={() => setOverrideNotice(null)}
+      <div className={`schedules-layout${isCalendarExpanded ? ' is-calendar-expanded' : ''}${showsWorkHours ? ' is-work-hours' : ''}`}>
+        {isCalendarExpanded || !showsSchedules ? null : (
+          <div className="schedules-header-actions schedules-page-actions">
+            <ScheduleFilter
+              id="my-schedule-view-filter-menu"
+              label="Schedule view filter"
+              options={viewFilterOptions}
+              value={viewFilter}
+              counts={viewFilterCounts}
+              onSelect={setViewFilter}
             />
-          ) : null}
-
-          <div className="schedules-table-filters user-schedule-filters">
-            <div
-              className="schedules-table-tabs schedules-status-filter"
-              ref={viewFilterMenuRef}
-              onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget)) {
-                  setIsViewFilterMenuOpen(false);
-                }
-              }}
+            <button type="button" className="dashboard-export-button" onClick={() => setExportTarget('table')}>
+              <Download size={15} aria-hidden="true" />
+              Export
+            </button>
+            <button
+              type="button"
+              className="dashboard-schedule-button schedules-add-button"
+              onClick={() => openOverrideModal(focusedCalendarDate || todayStr)}
             >
-              <button
-                type="button"
-                className={`schedules-table-tab-trigger${isViewFilterMenuOpen ? ' is-open' : ''}`}
-                aria-haspopup="listbox"
-                aria-expanded={isViewFilterMenuOpen}
-                aria-controls="my-schedule-view-filter-menu"
-                aria-label={`Schedule view filter: ${activeViewFilterConfig.label}`}
-                onClick={() => {
-                  setIsViewFilterMenuOpen((open) => !open);
-                  setIsStatusFilterMenuOpen(false);
-                }}
-              >
-                <span className="schedules-table-tab-trigger-label">
-                  {activeViewFilterConfig.label}
-                </span>
-                <span className="schedules-table-tab-count">
-                  {viewFilterCounts[activeViewFilterConfig.value] ?? 0}
-                </span>
-                <ChevronDown className="schedules-table-tab-chevron" size={14} aria-hidden="true" />
-              </button>
-
-              {isViewFilterMenuOpen ? (
-                <div
-                  id="my-schedule-view-filter-menu"
-                  className="schedules-table-tab-menu"
-                  role="listbox"
-                  aria-label="Schedule view filters"
-                >
-                  {viewFilterOptions.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      role="option"
-                      className={`schedules-table-tab-option${viewFilter === option.value ? ' is-active' : ''}`}
-                      aria-selected={viewFilter === option.value}
-                      onClick={() => {
-                        setViewFilter(option.value);
-                        setIsViewFilterMenuOpen(false);
-                      }}
-                    >
-                      <Check className="schedules-table-tab-check" size={15} aria-hidden="true" />
-                      <span className="schedules-table-tab-option-label">{option.label}</span>
-                      <span className="schedules-table-tab-count">
-                        {viewFilterCounts[option.value] ?? 0}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-
-            <div
-              className="schedules-table-tabs schedules-status-filter"
-              ref={statusFilterMenuRef}
-              onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget)) {
-                  setIsStatusFilterMenuOpen(false);
-                }
-              }}
-            >
-              <button
-                type="button"
-                className={`schedules-table-tab-trigger${isStatusFilterMenuOpen ? ' is-open' : ''}`}
-                aria-haspopup="listbox"
-                aria-expanded={isStatusFilterMenuOpen}
-                aria-controls="my-schedule-status-filter-menu"
-                aria-label={`Status filter: ${activeStatusFilterConfig.label}`}
-                onClick={() => {
-                  setIsStatusFilterMenuOpen((open) => !open);
-                  setIsViewFilterMenuOpen(false);
-                }}
-              >
-                <span className="schedules-table-tab-trigger-label">
-                  {activeStatusFilterConfig.label}
-                </span>
-                <span className="schedules-table-tab-count">
-                  {statusFilterCounts[activeStatusFilterConfig.value] ?? 0}
-                </span>
-                <ChevronDown className="schedules-table-tab-chevron" size={14} aria-hidden="true" />
-              </button>
-
-              {isStatusFilterMenuOpen ? (
-                <div
-                  id="my-schedule-status-filter-menu"
-                  className="schedules-table-tab-menu"
-                  role="listbox"
-                  aria-label="Schedule status filters"
-                >
-                  {statusFilterOptions.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      role="option"
-                      className={`schedules-table-tab-option${statusFilter === option.value ? ' is-active' : ''}`}
-                      aria-selected={statusFilter === option.value}
-                      onClick={() => {
-                        setStatusFilter(option.value);
-                        setIsStatusFilterMenuOpen(false);
-                      }}
-                    >
-                      <Check className="schedules-table-tab-check" size={15} aria-hidden="true" />
-                      <span className="schedules-table-tab-option-label">{option.label}</span>
-                      <span className="schedules-table-tab-count">
-                        {statusFilterCounts[option.value] ?? 0}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-
-            <div className="access-logs-dates user-schedule-dates">
-              <label>
-                <span>From</span>
-                <DateInput
-                  value={dateFrom}
-                  onChange={(event) => setDateFrom(event.target.value)}
+              <ShieldAlert size={16} aria-hidden="true" />
+              Request Override
+            </button>
+          </div>
+        )}
+        {isStaff && !isCalendarExpanded ? <StaffWorkHoursCard staffHours={staffHours} /> : null}
+        {isStaffLoading ? (
+          <section className="dashboard-recent-card schedules-card" aria-busy="true">
+            <p className="dashboard-recent-empty">Loading your schedule…</p>
+          </section>
+        ) : null}
+        {showsSchedules ? (
+          <section className="dashboard-recent-card schedules-card">
+            <div className="dashboard-panel-header">
+              <div>
+                <span>{scheduleTitle}</span>
+                <p>
+                  {isStaff
+                    ? 'Your regular and override schedules. Request an override for temporary access.'
+                    : 'Your assigned schedules. Request an override for temporary access.'}
+                </p>
+              </div>
+              <label className="access-logs-search" aria-label="Search my schedules">
+                <Search size={14} aria-hidden="true" />
+                <input
+                  type="search"
+                  placeholder="Search schedules..."
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
                 />
               </label>
-              <span className="access-logs-dates-divider" aria-hidden="true" />
-              <label>
-                <span>To</span>
-                <DateInput
-                  value={dateTo}
-                  onChange={(event) => setDateTo(event.target.value)}
-                />
-              </label>
-              {dateFrom || dateTo ? (
-                <button
-                  type="button"
-                  className="access-logs-clear"
-                  onClick={() => {
-                    setDateFrom('');
-                    setDateTo('');
-                  }}
-                >
-                  Clear
-                </button>
-              ) : null}
             </div>
-          </div>
 
-          <div className="dashboard-recent-table-wrap schedules-table-wrap">
-            <table className="dashboard-recent-table schedules-table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>User</th>
-                  <th>Date</th>
-                  <th>Time</th>
-                  <th>Type</th>
-                  <th>Status</th>
-                  <th>Created</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {isLoading ? (
-                  <tr>
-                    <td className="dashboard-recent-empty" colSpan="8">
-                      Loading schedules…
-                    </td>
-                  </tr>
-                ) : pageRows.length ? (
-                  pageRows.map((schedule) => {
-                    const dateParts = getScheduleDateParts(schedule);
-                    const timeParts = getScheduleTimeParts(schedule);
+            <div className="schedules-table-filters user-schedule-filters">
+              <ScheduleFilter
+                id="my-schedule-kind-filter-menu"
+                label="Schedule type filter"
+                options={kindFilterOptions}
+                value={kindFilter}
+                counts={kindFilterCounts}
+                className="schedules-status-filter"
+                onSelect={setKindFilter}
+              />
+              <ScheduleFilter
+                id="my-schedule-status-filter-menu"
+                label="Schedule status filter"
+                options={statusFilterOptions}
+                value={statusFilter}
+                counts={statusFilterCounts}
+                className="schedules-status-filter"
+                onSelect={setStatusFilter}
+              />
 
-                    return (
-                    <tr key={schedule.id}>
-                      <td>{schedule.id}</td>
-                      <td>
-                        <strong>{getSelfName(user)}</strong>
-                        <span>{user?.employee_id || '—'}</span>
-                      </td>
-                      <td>
-                        <div className="schedules-window-cell">
-                          <strong>{dateParts.date || schedule.dateLabel || formatScheduleDate(schedule.dateValue)}</strong>
-                          {dateParts.weekday ? <span>{dateParts.weekday}</span> : null}
-                        </div>
-                      </td>
-                      <td>
-                        <div className="schedules-window-cell">
-                          {timeParts.start && timeParts.end ? (
-                            <>
-                              <strong>{timeParts.start}</strong>
-                              <span>{timeParts.end}</span>
-                            </>
-                          ) : (
-                            <strong>{timeParts.start || schedule.time || '—'}</strong>
-                          )}
-                        </div>
-                      </td>
-                      <td><ScheduleKindBadges schedule={schedule} /></td>
-                      <td>
-                        <span className={`dashboard-log-status dashboard-log-status-${schedule.status}`}>
-                          {formatScheduleStatusLabel(schedule.status)}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="schedules-window-cell">
-                          <strong>{schedule.createdDateLabel || '—'}</strong>
-                          {schedule.createdTimeLabel ? <span>{schedule.createdTimeLabel}</span> : null}
-                        </div>
-                      </td>
-                      <td>
-                        <RowActionMenu
-                          label={`Actions for schedule ${schedule.id}`}
-                          items={[
-                            { label: 'View', icon: Eye, onClick: () => handleView(schedule) },
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                    );
-                  })
-                ) : (
-                  <tr>
-                    <td className="dashboard-recent-empty" colSpan="8">
-                      No schedules match the current filters.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {!isLoading && filteredSchedules.length > 0 ? (
-            <div className="schedules-pagination" aria-label="My schedule pagination">
-              <p>
-                Showing {(currentPage - 1) * rowsPerPage + 1}-
-                {Math.min(currentPage * rowsPerPage, filteredSchedules.length)} of {filteredSchedules.length}
-              </p>
-              <div className="schedules-pagination-controls">
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-                  disabled={currentPage === 1}
-                >
-                  Previous
-                </button>
-                <span>
-                  Page {currentPage} of {totalPages}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-                  disabled={currentPage === totalPages}
-                >
-                  Next
-                </button>
+              <div className="access-logs-dates user-schedule-dates">
+                <label>
+                  <span>From</span>
+                  <DateInput
+                    value={dateFrom}
+                    onChange={(event) => setDateFrom(event.target.value)}
+                  />
+                </label>
+                <span className="access-logs-dates-divider" aria-hidden="true" />
+                <label>
+                  <span>To</span>
+                  <DateInput
+                    value={dateTo}
+                    onChange={(event) => setDateTo(event.target.value)}
+                  />
+                </label>
+                {dateFrom || dateTo ? (
+                  <button
+                    type="button"
+                    className="access-logs-clear"
+                    onClick={() => {
+                      setDateFrom('');
+                      setDateTo('');
+                    }}
+                  >
+                    Clear
+                  </button>
+                ) : null}
               </div>
             </div>
-          ) : null}
-        </section>
+
+            <div className="dashboard-recent-table-wrap schedules-table-wrap">
+              <table className="dashboard-recent-table schedules-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>User</th>
+                    <th>Date</th>
+                    <th>Time</th>
+                    <th>Type</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {isLoading ? (
+                    <tr>
+                      <td className="dashboard-recent-empty" colSpan="8">
+                        Loading schedules…
+                      </td>
+                    </tr>
+                  ) : pageRows.length ? (
+                    pageRows.map((schedule) => {
+                      const dateParts = getScheduleDateParts(schedule);
+                      const timeParts = getScheduleTimeParts(schedule);
+
+                      return (
+                      <tr key={schedule.id}>
+                        <td>{schedule.id}</td>
+                        <td>
+                          <strong>{getSelfName(user)}</strong>
+                          <span>{user?.employee_id || '—'}</span>
+                        </td>
+                        <td>
+                          <div className="schedules-window-cell">
+                            <strong>{dateParts.date || schedule.dateLabel || formatScheduleDate(schedule.dateValue)}</strong>
+                            {dateParts.weekday ? <span>{dateParts.weekday}</span> : null}
+                          </div>
+                        </td>
+                        <td>
+                          <div className="schedules-window-cell">
+                            {timeParts.start && timeParts.end ? (
+                              <>
+                                <strong>{timeParts.start}</strong>
+                                <span>{timeParts.end}</span>
+                              </>
+                            ) : (
+                              <strong>{timeParts.start || schedule.time || '—'}</strong>
+                            )}
+                          </div>
+                        </td>
+                        <td><ScheduleKindBadges schedule={schedule} /></td>
+                        <td>
+                          <span className={`dashboard-log-status dashboard-log-status-${schedule.status}`}>
+                            {formatScheduleStatusLabel(schedule.status)}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="schedules-window-cell">
+                            <strong>{schedule.createdDateLabel || '—'}</strong>
+                            {schedule.createdTimeLabel ? <span>{schedule.createdTimeLabel}</span> : null}
+                          </div>
+                        </td>
+                        <td>
+                          <RowActionMenu
+                            label={`Actions for schedule ${schedule.id}`}
+                            items={[
+                              { label: 'View', icon: Eye, onClick: () => handleView(schedule) },
+                            ]}
+                          />
+                        </td>
+                      </tr>
+                      );
+                    })
+                  ) : (
+                    <tr>
+                      <td className="dashboard-recent-empty" colSpan="8">
+                        {searchQuery.trim()
+                          ? `No results for "${searchQuery.trim()}" in ${activeViewFilterConfig.label}.`
+                          : 'No schedules match the current filters.'}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {!isLoading && filteredSchedules.length > 0 ? (
+              <div className="schedules-pagination" aria-label="My schedule pagination">
+                <p>
+                  Showing {(currentPage - 1) * rowsPerPage + 1}-
+                  {Math.min(currentPage * rowsPerPage, filteredSchedules.length)} of {filteredSchedules.length}
+                </p>
+                <div className="schedules-pagination-controls">
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                    disabled={currentPage === 1}
+                  >
+                    Previous
+                  </button>
+                  <span>
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+                    disabled={currentPage === totalPages}
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
+        {showsWorkHours && !isCalendarExpanded ? (
+          <StaffWorkHoursTable
+            staffHours={staffHours}
+            schedulesByDate={schedulesByDate}
+            onRequestOverride={openOverrideModal}
+          />
+        ) : null}
 
         <aside className="schedules-calendar-card">
           <div className="schedules-calendar">
@@ -1399,10 +1269,12 @@ export default function MySchedule({ user }) {
                         ) : null}
                         {isStaff && workHoursOn(staffHours, cell.dateStr) ? (
                           <span
-                            className="staff-work-hours-chip"
+                            className={isCalendarExpanded ? 'staff-work-hours-chip' : 'staff-work-hours-line'}
                             title={`Work hours: ${workHoursOn(staffHours, cell.dateStr).label}`}
+                            role={isCalendarExpanded ? undefined : 'img'}
+                            aria-label={isCalendarExpanded ? undefined : `Work hours: ${workHoursOn(staffHours, cell.dateStr).label}`}
                           >
-                            {isCalendarExpanded ? `Work ${workHoursOn(staffHours, cell.dateStr).label}` : 'Work'}
+                            {isCalendarExpanded ? `Work ${workHoursOn(staffHours, cell.dateStr).label}` : null}
                           </span>
                         ) : null}
                         {!isCalendarExpanded && cell.entries.length > 0 ? (
@@ -1484,6 +1356,11 @@ export default function MySchedule({ user }) {
                   <span>
                     <span className="schedules-legend-dot schedules-legend-upcoming" /> Upcoming
                   </span>
+                  {showsWorkHours && !isCalendarExpanded ? (
+                    <span>
+                      <span className="staff-work-hours-legend-line" /> Work
+                    </span>
+                  ) : null}
                 </>
               )}
               <button
@@ -1624,7 +1501,7 @@ export default function MySchedule({ user }) {
 
       <ExportFormatModal
         open={Boolean(exportTarget)}
-        title={exportTarget === 'table' ? 'Export My Schedules' : 'Export Schedule'}
+        title={exportTarget === 'table' ? `Export ${isStaff ? scheduleTitle : 'My Schedules'}` : 'Export Schedule'}
         subtitle={
           exportTarget === 'table'
             ? `${tableFilterSummary} (${filteredSchedules.length} schedule${filteredSchedules.length === 1 ? '' : 's'})`
@@ -1676,6 +1553,14 @@ export default function MySchedule({ user }) {
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
+
+            <p className="user-override-note">
+              <Info size={16} aria-hidden="true" />
+              <span>
+                Your request will appear in <strong>My Override Requests</strong>. Once an Admin or Super Admin approves
+                it, it will also show in <strong>{isStaff ? 'My Work Schedule' : 'My Schedule'}</strong>.
+              </span>
+            </p>
 
             <form onSubmit={handleOverrideSubmit}>
               <div className="schedules-form-grid">

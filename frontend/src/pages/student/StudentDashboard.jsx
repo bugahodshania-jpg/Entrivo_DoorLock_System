@@ -1,7 +1,7 @@
 import { CalendarCheck, CheckCircle2, IdCard, LogIn, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import axiosClient from '../../api/axiosClient';
-import AccessTrendChart from '../../components/AccessTrendChart';
+import AccessSummaryCard from '../../components/AccessSummaryCard';
 import '../../styles/superAdmin/dashboard.css';
 import '../../styles/user/userPortal.css';
 
@@ -25,12 +25,10 @@ function formatNumber(value) {
 
 export default function StudentDashboard({ user }) {
   const [summary, setSummary] = useState(initialSummary);
-  const [accessTrend, setAccessTrend] = useState([]);
-  const [todayAccessTrend, setTodayAccessTrend] = useState([]);
+  const [accessHistory, setAccessHistory] = useState(null);
   const [recentAccessLogs, setRecentAccessLogs] = useState([]);
   const [recentLogins, setRecentLogins] = useState([]);
   const [rfidCard, setRfidCard] = useState(null);
-  const [chartRange, setChartRange] = useState('week');
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -53,8 +51,7 @@ export default function StudentDashboard({ user }) {
         }
 
         setSummary({ ...initialSummary, ...response.data.summary });
-        setAccessTrend(response.data.accessTrend || []);
-        setTodayAccessTrend(response.data.todayAccessTrend || []);
+        setAccessHistory(response.data.accessHistory || null);
         setRecentAccessLogs(response.data.recentAccessLogs || []);
         setRecentLogins(response.data.recentLogins || []);
         setRfidCard(response.data.rfidCard || null);
@@ -77,11 +74,6 @@ export default function StudentDashboard({ user }) {
     };
   }, [user?.id]);
 
-  const chartData = chartRange === 'today' ? todayAccessTrend : accessTrend;
-  const chartSubtitle =
-    chartRange === 'today'
-      ? 'Your granted and denied door access by time today'
-      : 'Your granted and denied door access over the last 7 days';
   const display = (value) => (isLoading ? '--' : formatNumber(value));
   const rfidStatus = rfidCard ? rfidStatusLabels[rfidCard.status] || rfidCard.status : '';
 
@@ -146,44 +138,7 @@ export default function StudentDashboard({ user }) {
       <section className="dashboard-insights-grid" aria-label="Access and login summary">
         <div className="dashboard-insights-main">
           <div className="dashboard-top-row">
-            <article className="dashboard-chart-card">
-              <div className="dashboard-panel-header">
-                <div>
-                  <span>Access Summary</span>
-                  <p>{chartSubtitle}</p>
-                </div>
-                <div className="dashboard-chart-tools">
-                  <div className="dashboard-chart-legend" aria-label="Chart legend">
-                    <span>
-                      <b className="dashboard-legend-granted" />
-                      Granted
-                    </span>
-                    <span>
-                      <b className="dashboard-legend-denied" />
-                      Denied
-                    </span>
-                  </div>
-                  <div className="dashboard-chart-actions" aria-label="Chart filters">
-                    <button
-                      type="button"
-                      className={chartRange === 'week' ? 'is-active' : ''}
-                      onClick={() => setChartRange('week')}
-                    >
-                      7 Days
-                    </button>
-                    <button
-                      type="button"
-                      className={chartRange === 'today' ? 'is-active' : ''}
-                      onClick={() => setChartRange('today')}
-                    >
-                      Today
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <AccessTrendChart data={chartData} />
-            </article>
+            <AccessSummaryCard history={accessHistory} isLoading={isLoading} />
 
             <aside className="dashboard-schedule-card" aria-label="My RFID card">
               <div className="dashboard-panel-header">

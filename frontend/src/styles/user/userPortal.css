@@ -314,11 +314,14 @@
 }
 
 /* The request form opens as a modal from the table header's button. */
-.user-override-request-button {
+.schedules-primary-button.user-override-request-button {
   align-items: center;
   display: inline-flex;
   flex: 0 0 auto;
   gap: 6px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 12px;
   white-space: nowrap;
 }
 
@@ -428,6 +431,10 @@
 .user-override-toolbar {
   margin: 0 0 6px;
   padding-left: 0;
+}
+
+.user-override-toolbar .user-override-search {
+  margin-left: auto;
 }
 
 .user-override-history-card .dashboard-panel-header {
@@ -743,7 +750,7 @@
 .user-portal-page .schedules-calendar-export.is-icon-only {
   justify-content: center;
   padding: 0;
-  width: 34px;
+  width: 30px;
 }
 
 .my-schedule-calendar-label-short {
@@ -787,7 +794,7 @@
     flex: 0 0 auto;
     font-size: 12px;
     gap: 5px;
-    height: 34px;
+    height: 30px;
     line-height: 1;
     padding: 0 8px;
     white-space: nowrap;
@@ -799,7 +806,7 @@
 
   .my-schedule-page .schedules-calendar-minimize {
     padding: 0;
-    width: 34px;
+    width: 30px;
   }
 
   .my-schedule-page .schedules-calendar-header {
@@ -1234,6 +1241,27 @@
 
 .user-override-modal {
   max-width: 640px;
+}
+
+.user-override-note {
+  align-items: flex-start;
+  background: #f4fbf7;
+  border: 1px solid #cfe0d7;
+  border-left: 3px solid #f0c423;
+  border-radius: 4px;
+  color: #344b3e;
+  display: flex;
+  font-size: 12.5px;
+  gap: 8px;
+  line-height: 1.5;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+}
+
+.user-override-note svg {
+  color: #0c4b2d;
+  flex: 0 0 auto;
+  margin-top: 1px;
 }
 
 .user-override-modal .schedules-modal-header {

@@ -101,8 +101,8 @@ final class DoorAccessCacheService
         $room = [
             'staff' => $hours['enabled'] ? array_flip(StaffRoomAccess::allowedUserIds($this->pdo)) : [],
             'hours' => $hours,
-            // Each staff member's own weekly work hours (day 1-7 => window).
-            'work' => StaffWorkHours::forUsers($this->pdo, array_keys($people)),
+            // Each turned-on staff member's own weekly work hours (day 1-7 => window).
+            'work' => StaffWorkHours::activeForUsers($this->pdo, array_keys($people)),
         ];
 
         // Fewer days when a large school would not fit the controller's copy.

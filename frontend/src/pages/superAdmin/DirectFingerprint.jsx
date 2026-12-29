@@ -5,7 +5,7 @@ import DirectFingerprintImportModal from '../../components/DirectFingerprintImpo
 import TableEmptyState from '../../components/TableEmptyState';
 import EnrollmentPickupCountdown from '../../components/EnrollmentPickupCountdown';
 import { canCancelEnrollment, enrollmentCancelConfirmMessage, findLiveEnrollmentJob, getEnrollmentFinalVerificationHint, getEnrollmentPickupRemainingSeconds, getEnrollmentProgressValue, getEnrollmentResult, getEnrollmentRowAction, getEnrollmentStatusLabel, getWeakFingerprintContactHint, hasEnrollmentFinalVerification, hasIdentifyMatch, hasVerifiedEnrollment, isLiveEnrollmentJob, isWeakFingerprintContact, resolveEnrollmentStageKey } from '../../utils/fingerprintEnrollment';
-import { Activity, ArrowLeft, BriefcaseBusiness, Check, CheckCircle2, ChevronDown, CircleAlert, Clock, Database, Download, Eye, Fingerprint as FingerprintIcon, IdCard, Plus, RefreshCw, RotateCcw, Save, Search, ShieldCheck, Info, Trash2, UserRound, Users, X } from 'lucide-react';
+import { ClipboardList, Activity, ArrowLeft, BriefcaseBusiness, Check, CheckCircle2, ChevronDown, CircleAlert, Clock, Database, Download, Eye, Fingerprint as FingerprintIcon, IdCard, Plus, RefreshCw, RotateCcw, Save, Search, ShieldCheck, Info, Trash2, UserRound, Users, X } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import { getSensorAEnrollmentKey, getSensorAEnrollmentLabel, hasVerifiedSensorAEnrollment, isEnrolledOnSensorA } from '../../utils/directFingerprint';
 import RowActionMenu from '../../components/RowActionMenu';
@@ -1897,22 +1897,23 @@ export default function DirectFingerprint({
               </article>)}
           </section>
 
+          {hideSuperAdminRows ? null : <div className="fingerprint-page-actions">
+              {isLargeFingerprintScreen && <button type="button" className="dashboard-export-button" onClick={() => setIsImportModalOpen(true)}>
+                <Database size={16} aria-hidden="true" />
+                Import from database
+              </button>}
+              <button type="button" className="manage-users-register-button" onClick={() => setActiveSection('jobs')}>
+                <ClipboardList size={16} aria-hidden="true" />
+                Enrollment Jobs
+              </button>
+            </div>}
+
           <section className="dashboard-recent-card fingerprint-card">
             <div className="dashboard-panel-header">
               <div>
                 <span>{activeTabConfig.label} Fingerprints (Direct)</span>
                 <p>Enroll and verify fingerprints on Sensor A with a fresh scan and a confirmed template backup.</p>
               </div>
-              {hideSuperAdminRows ? null : <div className="fingerprint-job-link-row">
-                {isLargeFingerprintScreen && <button type="button" className="fingerprint-jobs-button" onClick={() => setIsImportModalOpen(true)}>
-                  <Database size={15} aria-hidden="true" />
-                  Import from database
-                </button>}
-                <button type="button" className="fingerprint-jobs-button" onClick={() => setActiveSection('jobs')}>
-                  [Enrollment Jobs]
-                </button>
-
-              </div>}
             </div>
 
             {!isLargeFingerprintScreen && canEnrollFingerprints ? <p className="fingerprint-inline-message fingerprint-mobile-enrollment-note" role="status">

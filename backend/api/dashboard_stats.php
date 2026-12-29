@@ -22,6 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 
 require_once dirname(__DIR__) . '/config/connection.php';
 require_once dirname(__DIR__) . '/services/ScheduleAccessPolicy.php';
+require_once dirname(__DIR__) . '/services/AccessHistory.php';
 
 try {
     $pdo = entrivo_pdo();
@@ -59,93 +60,6 @@ $userCounts = $pdo->query(
             SUM(access_status = 'denied' AND DATE(access_timestamp) = CURDATE() {$attendanceFilter}) AS denied_today
          FROM access_log"
     )->fetch();
-
-    $trendStatement = $pdo->query(
-        "SELECT
-            DATE(access_timestamp) AS access_date,
-            access_status,
-            COUNT(*) AS total
-         FROM access_log
-         WHERE access_timestamp >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
-           {$attendanceFilter}
-         GROUP BY DATE(access_timestamp), access_status
-         ORDER BY access_date ASC"
-    );
-    $trendRows = $trendStatement->fetchAll();
-    $trendByDate = [];
-
-    foreach ($trendRows as $row) {
-        $date = $row['access_date'];
-
-        if (!isset($trendByDate[$date])) {
-            $trendByDate[$date] = [
-                'granted' => 0,
-                'denied' => 0,
-            ];
-        }
-
-        $trendByDate[$date][$row['access_status']] = (int) $row['total'];
-    }
-
-    $accessTrend = [];
-    $today = new DateTimeImmutable('today');
-
-    for ($dayOffset = 6; $dayOffset >= 0; $dayOffset--) {
-        $date = $today->sub(new DateInterval('P' . $dayOffset . 'D'));
-        $dateKey = $date->format('Y-m-d');
-
-        $accessTrend[] = [
-            'date' => $dateKey,
-            'label' => $date->format('M j'),
-            'granted' => $trendByDate[$dateKey]['granted'] ?? 0,
-            'denied' => $trendByDate[$dateKey]['denied'] ?? 0,
-        ];
-    }
-
-    $hourlyStatement = $pdo->query(
-        "SELECT
-            HOUR(access_timestamp) AS access_hour,
-            access_status,
-            COUNT(*) AS total
-         FROM access_log
-         WHERE DATE(access_timestamp) = CURDATE()
-         GROUP BY HOUR(access_timestamp), access_status
-         ORDER BY access_hour ASC"
-    );
-    $hourlyRows = $hourlyStatement->fetchAll();
-    $hourlyByTime = [];
-
-    foreach ($hourlyRows as $row) {
-        $hour = (int) $row['access_hour'];
-
-        if (!isset($hourlyByTime[$hour])) {
-            $hourlyByTime[$hour] = [
-                'granted' => 0,
-                'denied' => 0,
-            ];
-        }
-
-        $hourlyByTime[$hour][$row['access_status']] = (int) $row['total'];
-    }
-
-    $todayAccessTrend = [];
-
-    for ($hour = 0; $hour < 24; $hour += 3) {
-        $bucketGranted = 0;
-        $bucketDenied = 0;
-
-        for ($bucketHour = $hour; $bucketHour < min($hour + 3, 24); $bucketHour++) {
-            $bucketGranted += $hourlyByTime[$bucketHour]['granted'] ?? 0;
-            $bucketDenied += $hourlyByTime[$bucketHour]['denied'] ?? 0;
-        }
-
-        $todayAccessTrend[] = [
-            'date' => 'today-' . $hour,
-            'label' => DateTimeImmutable::createFromFormat('!H', (string) $hour)->format('g A'),
-            'granted' => $bucketGranted,
-            'denied' => $bucketDenied,
-        ];
-    }
 
     $currentTime = new DateTimeImmutable('now');
     $scheduleStatement = $pdo->query(
@@ -344,8 +258,7 @@ $userCounts = $pdo->query(
             'grantedAccess' => (int) ($accessCounts['granted_access'] ?? 0),
             'deniedToday' => (int) ($accessCounts['denied_today'] ?? 0),
         ],
-        'accessTrend' => $accessTrend,
-        'todayAccessTrend' => $todayAccessTrend,
+        'accessHistory' => AccessHistory::byHour($pdo),
         'todaySchedules' => $todaySchedules,
         'recentAccessLogs' => $recentAccessLogs,
         'overrideRequests' => $overrideRequests,
