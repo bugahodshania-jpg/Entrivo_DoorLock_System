@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/AccessLogSchema.php';
+require_once __DIR__ . '/StaffHoursLog.php';
 require_once __DIR__ . '/DoorEventLog.php';
 require_once __DIR__ . '/ScheduleAccessPolicy.php';
 require_once __DIR__ . '/OverrideAccessCards.php';
@@ -50,6 +51,7 @@ final class OfflineExitService
         DoorEventLog::ensure($this->pdo);
         AccessLogSchema::ensureRfidUid($this->pdo);
         AccessLogSchema::ensureOfflineSynced($this->pdo);
+        StaffHoursLog::ensureSchema($this->pdo);
         $hasAccessType = AccessLogSchema::hasColumn($this->pdo, 'access_log', 'access_type');
         $this->pdo->beginTransaction();
         try {
@@ -65,6 +67,14 @@ final class OfflineExitService
 
             $extraColumn = $hasAccessType ? ',access_type' : '';
             $extraValue = $hasAccessType ? ($isEntry ? ",'IN'" : ",'OUT'") : '';
+            // Staff who entered on their work or room hours: keep those hours on the log.
+            $hours = $overrideUid === null && empty($exit['schedule_id'])
+                ? StaffHoursLog::fields($this->pdo, $identity['user_id'], $exit['schedule_kind'] ?? null, !$isEntry, $at, (int) $deviceId)
+                : [];
+            foreach (array_keys($hours) as $column) {
+                $extraColumn .= ',' . $column;
+                $extraValue .= ',?';
+            }
             $this->pdo->prepare("INSERT INTO access_log
                 (user_id,card_id,rfid_uid,fingerprint_id,schedule_id,override_id,access_timestamp,access_status,denial_reason,method_access,offline_synced_at{$extraColumn})
                 VALUES (?,?,?,?,?,?,?,'granted',NULL,?,?{$extraValue})")
@@ -73,6 +83,7 @@ final class OfflineExitService
                     $exit['schedule_id'], $exit['override_id'], $at->format('Y-m-d H:i:s'),
                     $overrideUid !== null ? 'Override' : ($method === 'rfid' ? 'RFID' : 'Fingerprint'),
                     $now->format('Y-m-d H:i:s'),
+                    ...array_values($hours),
                 ]);
             $logId = (int) $this->pdo->lastInsertId();
             DoorEventLog::remember($this->pdo, $eventId, $logId, $now);
@@ -93,7 +104,7 @@ final class OfflineExitService
     /**
      * The schedule an offline entry used (the door checked its saved copy),
      * found again at the time of the entry so the log is linked to it.
-     * @return array{schedule_id: ?int, override_id: ?int}
+     * @return array{schedule_id: ?int, override_id: ?int, schedule_kind?: ?string}
      */
     private function entrySchedule(int $userId, DateTimeImmutable $at): array
     {
@@ -106,7 +117,7 @@ final class OfflineExitService
         }
         $entry = (new ScheduleAccessPolicy($this->pdo))->evaluateEntry($userId, $role, $at);
         return $entry['granted']
-            ? ['schedule_id' => $entry['schedule_id'], 'override_id' => $entry['override_id']]
+            ? ['schedule_id' => $entry['schedule_id'], 'override_id' => $entry['override_id'], 'schedule_kind' => $entry['schedule_kind']]
             : ['schedule_id' => null, 'override_id' => null];
     }
 

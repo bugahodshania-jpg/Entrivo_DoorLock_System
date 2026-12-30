@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/DirectFingerprintAccessService.php';
 require_once __DIR__ . '/AccessLogSchema.php';
+require_once __DIR__ . '/StaffHoursLog.php';
 require_once __DIR__ . '/ScheduleAccessPolicy.php';
 require_once __DIR__ . '/DoorEventLog.php';
 require_once __DIR__ . '/OfflineExitService.php';
@@ -58,6 +59,7 @@ final class CombinedDoorAccessService
         // the same exit later from its offline queue, it is not logged twice.
         $eventId = DoorEventLog::validId($input['event_id'] ?? null);
         if ($eventId !== null) DoorEventLog::ensure($this->pdo);
+        StaffHoursLog::ensureSchema($this->pdo);
         $this->pdo->beginTransaction();
         try {
             $decision = $this->authorizeRfid($input, $hasRole, $now);
@@ -256,6 +258,14 @@ final class CombinedDoorAccessService
         };
         $extraColumn = $this->hasAccessType ? ',access_type' : '';
         $extraValue = $this->hasAccessType ? ',:access_type' : '';
+        // Staff who entered on their work or room hours: keep those hours on the log.
+        $hours = $decision['access_granted'] && empty($decision['schedule_id'])
+            ? StaffHoursLog::fields($this->pdo, $decision['user_id'] ?? null, $decision['schedule_kind'] ?? null, ($decision['direction'] ?? '') === 'exit', $now)
+            : [];
+        foreach (array_keys($hours) as $column) {
+            $extraColumn .= ',' . $column;
+            $extraValue .= ',:' . $column;
+        }
         $query = $this->pdo->prepare("INSERT INTO access_log
             (user_id,card_id,rfid_uid,fingerprint_id,schedule_id,override_id,access_timestamp,access_status,denial_reason,method_access{$extraColumn})
             VALUES (:user_id,:card_id,:rfid_uid,NULL,:schedule_id,:override_id,:access_timestamp,:access_status,:denial_reason,'RFID'{$extraValue})");
@@ -270,6 +280,6 @@ final class CombinedDoorAccessService
             'denial_reason' => $denialReason,
         ];
         if ($this->hasAccessType) $values['access_type'] = ($decision['direction'] ?? '') === 'exit' ? 'OUT' : 'IN';
-        $query->execute($values);
+        $query->execute($values + $hours);
     }
 }

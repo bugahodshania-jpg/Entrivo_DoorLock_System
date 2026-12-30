@@ -8,6 +8,7 @@ require_once __DIR__ . '/FingerprintTemplateFormat.php';
 require_once __DIR__ . '/FingerprintEnrollmentVerification.php';
 require_once __DIR__ . '/DoorEventLog.php';
 require_once __DIR__ . '/AccessLogSchema.php';
+require_once __DIR__ . '/StaffHoursLog.php';
 require_once __DIR__ . '/OverrideAccessCards.php';
 require_once __DIR__ . '/../utils/agent_debug_log.php';
 
@@ -113,6 +114,7 @@ final class DirectFingerprintAccessService
         // exit (reply lost) is then not logged twice.
         $eventId = DoorEventLog::validId($input['event_id'] ?? null);
         if ($eventId !== null) DoorEventLog::ensure($this->pdo);
+        StaffHoursLog::ensureSchema($this->pdo);
         $this->pdo->beginTransaction();
 
         try {
@@ -462,6 +464,14 @@ final class DirectFingerprintAccessService
             $extraColumn .= ', rfid_uid';
             $extraValue .= ', :rfid_uid';
         }
+        // Staff who entered on their work or room hours: keep those hours on the log.
+        $hours = $decision['access_granted'] && empty($decision['schedule_id'])
+            ? StaffHoursLog::fields($this->pdo, $decision['user_id'] ?? null, $decision['schedule_kind'] ?? null, ($decision['direction'] ?? '') === 'exit', $now)
+            : [];
+        foreach (array_keys($hours) as $column) {
+            $extraColumn .= ', ' . $column;
+            $extraValue .= ', :' . $column;
+        }
         $method = $overrideUid !== null ? 'Override' : 'Fingerprint';
         $log = $this->pdo->prepare(
             "INSERT INTO access_log (user_id, fingerprint_id, schedule_id, override_id, access_timestamp, access_status, denial_reason, method_access{$extraColumn})
@@ -478,6 +488,6 @@ final class DirectFingerprintAccessService
         ];
         if ($this->hasAccessType) $values['access_type'] = ($decision['direction'] ?? '') === 'exit' ? 'OUT' : 'IN';
         if ($overrideUid !== null) $values['rfid_uid'] = $overrideUid;
-        $log->execute($values);
+        $log->execute($values + $hours);
     }
 }

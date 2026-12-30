@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CheckCircle2, ChevronDown, Download, Search, X, XCircle } from 'lucide-react';
+import { CalendarClock, Check, CheckCircle2, ChevronDown, Download, Search, X, XCircle } from 'lucide-react';
 import ExportFormatModal from '../../components/ExportFormatModal';
 import AccessLogsLiveStatus from '../../components/AccessLogsLiveStatus';
 import useLiveAccessLogs from '../../hooks/useLiveAccessLogs';
@@ -143,7 +143,7 @@ export default function UserAccessLogs({ user }) {
   }
 
   return (
-    <main className="admin-dashboard access-logs-page user-portal-page" aria-label="Access logs">
+    <main className={`admin-dashboard access-logs-page user-portal-page${user?.role === 'staff' ? ' is-staff' : ''}`} aria-label="Access logs">
       <section className="access-logs-summary-grid" aria-label="Access log summary">
         <article className="dashboard-summary-card">
           <div className="dashboard-summary-icon" aria-hidden="true">
@@ -166,6 +166,9 @@ export default function UserAccessLogs({ user }) {
           </div>
         </article>
         <article className="dashboard-summary-card">
+          <div className="dashboard-summary-icon" aria-hidden="true">
+            <CalendarClock size={18} strokeWidth={2.3} />
+          </div>
           <div className="dashboard-summary-copy">
             <span className="dashboard-summary-label">Today</span>
             <strong>{isLoading ? '--' : summary.today}</strong>
@@ -324,7 +327,7 @@ export default function UserAccessLogs({ user }) {
                     <td>{log.date}</td>
                     <td>{log.time}</td>
                     <td>{log.method}</td>
-                    <td>{log.accessType || '—'}<OfflineLogTag log={log} /></td>
+                    <td><span className="user-access-log-direction">{log.accessType || '—'}</span><OfflineLogTag log={log} /></td>
                     {showSchedule ? (
                     <td>
                       {log.scheduleKindLabel ? (

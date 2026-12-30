@@ -67,6 +67,8 @@ try {
         : 'NULL';
 
     $offlineSyncedColumn = AccessLogSchema::offlineSyncedSelect($pdo);
+    require_once dirname(__DIR__) . '/services/StaffHoursLog.php';
+    $staffHoursColumns = StaffHoursLog::select($pdo);
 
     // The door's scheduling mode (auto / on / off) at the time of each log.
     $scheduleModeColumn = 'NULL';
@@ -116,6 +118,7 @@ try {
             {$confidenceColumn} AS match_confidence,
             {$offlineSyncedColumn} AS offline_synced_at,
             {$scheduleModeColumn} AS schedule_mode,
+            {$staffHoursColumns},
             access_log.access_status
          FROM access_log
          LEFT JOIN users ON users.id = access_log.user_id
@@ -160,7 +163,9 @@ try {
             'userRole' => $log['user_role'] ?: '',
             'userIdentifier' => $log['user_identifier'],
             'scheduleId' => $log['schedule_id'] !== null ? (int) $log['schedule_id'] : null,
-            'scheduleWindow' => $scheduleWindow,
+            'scheduleWindow' => $scheduleWindow ?? $log['hours_window'],
+            // Staff who entered on their hours, without a schedule: "Work Hours" or "Room Hours".
+            'staffHoursLabel' => StaffHoursLog::label($log['hours_kind']),
             'method' => $log['method_access'],
             'rfidUid' => $log['rfid_uid'],
             // Card + fingerprint entries: the Override Access Card that was used.

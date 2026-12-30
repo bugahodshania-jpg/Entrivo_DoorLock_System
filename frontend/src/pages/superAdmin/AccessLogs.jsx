@@ -171,6 +171,7 @@ export default function AccessLogs({ user }) {
         log.accessType,
         log.scheduleId,
         log.scheduleWindow,
+        log.staffHoursLabel,
         log.status,
         log.offline ? 'offline' : '',
         scheduleModeLabel(log.scheduleMode),
@@ -288,7 +289,7 @@ export default function AccessLogs({ user }) {
         log.method,
         getRfidUid(log),
         log.accessType,
-        `${log.scheduleId ?? 'N/A'} | ${log.scheduleWindow ?? 'N/A'}`,
+        `${log.scheduleId ?? log.staffHoursLabel ?? 'N/A'} | ${log.scheduleWindow ?? 'N/A'}`,
         SCHEDULE_MODE_INFO[log.scheduleMode]?.label ?? 'N/A',
         log.status,
       ]),
@@ -599,7 +600,7 @@ export default function AccessLogs({ user }) {
                       <OfflineLogTag log={log} />
                     </td>
                     <td>
-                      <strong>{log.scheduleId ?? 'N/A'}</strong>
+                      <strong>{log.scheduleId ?? log.staffHoursLabel ?? 'N/A'}</strong>
                       <span>| {log.scheduleWindow ?? 'N/A'}</span>
                       <ScheduleModeTag mode={log.scheduleMode} />
                     </td>

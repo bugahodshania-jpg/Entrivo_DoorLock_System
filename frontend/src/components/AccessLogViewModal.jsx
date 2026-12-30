@@ -82,7 +82,7 @@ export default function AccessLogViewModal({ log, onClose }) {
       title: 'Schedule',
       fields: [
         ...(log.scheduleId == null
-          ? [['Schedule', 'No associated schedule', true]]
+          ? [log.staffHoursLabel ? [log.staffHoursLabel, log.scheduleWindow, true] : ['Schedule', 'No associated schedule', true]]
           : [['Schedule ID', log.scheduleId], ['Schedule Window', log.scheduleWindow || 'Not recorded', true]]),
         ['Scheduling Mode', SCHEDULE_MODE_INFO[log.scheduleMode]?.hint || 'Not recorded', true],
       ],

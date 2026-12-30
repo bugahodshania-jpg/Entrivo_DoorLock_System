@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Clock3, DoorOpen, ShieldAlert } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Clock3, DoorOpen, ShieldAlert } from 'lucide-react';
 import DateInput from './DateInput';
 import { getManilaDateStamp, getManilaDateTimeStamp } from '../utils/dateTime';
 import '../styles/user/staffWorkHours.css';
@@ -272,7 +272,11 @@ export function StaffWorkHoursTable({ staffHours, schedulesByDate, onRequestOver
             {days.map((item) => {
               const isToday = item.dateStr === today;
               const isPicked = item.dateStr === pickedDate;
-              const dayStatus = item.isWorkDay ? 'Work day' : 'Day off';
+              // Done = the work hours are over. It does not mean the staff member came in.
+              const isDone = item.isWorkDay && (item.dateStr < today || (isToday && status.tone === 'ended'));
+              let dayStatus = 'Day off';
+              if (item.isWorkDay && isToday) dayStatus = status.text;
+              else if (item.isWorkDay) dayStatus = isDone ? 'Done' : 'Work day';
               const extras = (schedulesByDate?.get(item.dateStr) || []).filter((entry) => entry.isMine && entry.timeStart && entry.timeEnd);
               return (
                 <tr
@@ -286,8 +290,9 @@ export function StaffWorkHoursTable({ staffHours, schedulesByDate, onRequestOver
                   <td>{item.isWorkDay ? to12h(item.end) : '—'}</td>
                   <td>{item.isWorkDay ? durationLabel(item.start, item.end) : '—'}</td>
                   <td>
-                    <span className={`staff-hours-table-status${item.isWorkDay ? ' is-work' : ''}`}>
-                      {isToday && item.isWorkDay ? status.text : dayStatus}
+                    <span className={`staff-hours-table-status${item.isWorkDay ? ' is-work' : ''}${isDone ? ' is-done' : ''}`}>
+                      {isDone ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : null}
+                      {dayStatus}
                     </span>
                     {extras.map((entry) => (
                       <span key={entry.id} className="staff-hours-table-extra">

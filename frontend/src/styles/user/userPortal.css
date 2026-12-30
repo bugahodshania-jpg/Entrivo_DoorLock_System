@@ -28,6 +28,12 @@
   color: #243d34;
 }
 
+.user-portal-page.access-logs-page .dashboard-log-status-kind-work_hours,
+.user-portal-page.access-logs-page .dashboard-log-status-kind-room_hours {
+  background: #e3f1e9;
+  color: #0c4b2d;
+}
+
 .user-portal-page.access-logs-page .dashboard-log-status-kind-override {
   background: #eef2ff;
   color: #4338ca;
@@ -83,7 +89,7 @@
 /* Access Type */
 .user-portal-page.access-logs-page .dashboard-recent-table.user-access-logs-table th:nth-child(4),
 .user-portal-page.access-logs-page .dashboard-recent-table.user-access-logs-table td:nth-child(4) {
-  width: 12%;
+  width: 14%;
 }
 
 /* Schedule Type (Regular / Override) */
@@ -95,7 +101,7 @@
 /* Schedule window (faculty / staff) or Status (students) */
 .user-portal-page.access-logs-page .dashboard-recent-table.user-access-logs-table th:nth-child(6),
 .user-portal-page.access-logs-page .dashboard-recent-table.user-access-logs-table td:nth-child(6) {
-  width: 19%;
+  width: 17%;
   white-space: normal;
   word-break: break-word;
 }
@@ -1418,4 +1424,44 @@ button.user-table-link:hover {
 .user-portal-page .settings-password-input-wrap input:disabled {
   cursor: not-allowed;
   opacity: 0.6;
+}
+
+/* Access Type: IN / OUT with the Offline tag beside it, lined up in every row */
+.user-portal-page.access-logs-page .dashboard-recent-table.user-access-logs-table td .user-access-log-direction {
+  color: inherit;
+  display: inline-block;
+  font-size: inherit;
+  margin: 0;
+  min-width: 28px;
+  vertical-align: middle;
+}
+.user-portal-page.access-logs-page .dashboard-recent-table.user-access-logs-table td .access-log-offline-tag {
+  color: #7a5d10;
+  display: inline-flex;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  margin: 0 0 0 6px;
+}
+
+/* The Scheduling tag keeps its own look inside the table */
+.user-portal-page.access-logs-page .dashboard-recent-table.user-access-logs-table td .access-log-mode-tag {
+  color: #0c4b2d;
+  display: inline-flex;
+  font-size: 10.5px;
+  font-weight: 700;
+  margin: 0;
+}
+.user-portal-page.access-logs-page .dashboard-recent-table.user-access-logs-table td .access-log-mode-tag.is-auto { color: #1f4e8c; }
+.user-portal-page.access-logs-page .dashboard-recent-table.user-access-logs-table td .access-log-mode-tag.is-off { color: #4b544f; }
+
+/* Staff Access Logs: the green and gold of the staff dashboard */
+.access-logs-page.is-staff .access-logs-export { background: #0c4b2d; border-color: #0c4b2d; color: #ffffff; }
+.access-logs-page.is-staff .access-logs-export:hover:not(:disabled) { background: #08281c; border-color: #08281c; }
+.user-portal-page.access-logs-page.is-staff .dashboard-recent-table.user-access-logs-table thead th { background: #e3f1e9; border-bottom-color: #c4e0cf; color: #0c4b2d; font-weight: 600; }
+.user-portal-page.access-logs-page.is-staff .user-access-logs-table tbody tr:hover td:not(.dashboard-recent-empty) { background: #f4fbf7; }
+
+/* Small screens: keep every column readable and let the table scroll sideways */
+@media (max-width: 900px) {
+  .user-portal-page.access-logs-page .dashboard-recent-table.user-access-logs-table { min-width: 860px; }
 }

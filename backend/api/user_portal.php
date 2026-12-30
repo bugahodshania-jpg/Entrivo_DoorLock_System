@@ -578,6 +578,8 @@ function portalAccessLogs(PDO $pdo, int $userId): array
         ? "COALESCE(schedules.schedule_kind, 'regular')"
         : "CASE WHEN schedules.status = 'overridden' THEN 'override' ELSE 'regular' END";
     $offlineSyncedColumn = AccessLogSchema::offlineSyncedSelect($pdo);
+    require_once dirname(__DIR__) . '/services/StaffHoursLog.php';
+    $staffHoursColumns = StaffHoursLog::select($pdo);
 
     // The door's scheduling mode (auto / on / off) at the time of each log.
     $scheduleModeColumn = 'NULL';
@@ -600,6 +602,7 @@ function portalAccessLogs(PDO $pdo, int $userId): array
             access_log.access_status,
             {$offlineSyncedColumn} AS offline_synced_at,
             {$scheduleModeColumn} AS schedule_mode,
+            {$staffHoursColumns},
             access_log.schedule_id,
             access_log.override_id,
             {$scheduleKindSelect} AS schedule_kind,
@@ -645,13 +648,13 @@ function portalAccessLogs(PDO $pdo, int $userId): array
                 'overrideId' => $row['override_id'] !== null ? (int) $row['override_id'] : null,
                 'scheduleKind' => $row['schedule_id'] !== null || $row['override_id'] !== null
                     ? ($isOverride ? 'override' : 'regular')
-                    : null,
+                    : $row['hours_kind'],
                 'scheduleKindLabel' => $row['schedule_id'] !== null || $row['override_id'] !== null
                     ? ($isOverride ? 'Override' : 'Regular')
-                    : null,
+                    : StaffHoursLog::label($row['hours_kind']),
                 'scheduleWindow' => ($row['schedule_start'] && $row['schedule_end'])
                     ? $row['schedule_start'] . ' - ' . $row['schedule_end']
-                    : null,
+                    : $row['hours_window'],
             ];
         },
         $statement->fetchAll(PDO::FETCH_ASSOC)
